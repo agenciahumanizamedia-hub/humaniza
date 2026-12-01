@@ -121,6 +121,8 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
   const [open, setOpen] = useState(empty);
   const [niche, setNiche] = useState<string[]>(empty ? profile.guess : profile.niche);
   const [subs, setSubs] = useState<string[]>(profile.nicheSubs ?? []);
+  const [other, setOther] = useState<Record<string, string>>(profile.nicheOther ?? {});
+  const [note, setNote] = useState("");
   const [details, setDetails] = useState(profile.nicheDetails);
   const [dates, setDates] = useState<ClientDate[]>(profile.clientDates);
   const [nd, setNd] = useState({ date: "", title: "" });
@@ -129,6 +131,7 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
   const label = (id: string) => {
     const o = profile.options.find((x) => x.id === id);
     const chosen = (o?.subs ?? []).filter((x) => (profile.nicheSubs ?? []).includes(x.id)).map((x) => x.label);
+    if (profile.nicheOther?.[id]) chosen.push(profile.nicheOther[id]);
     return (o?.label ?? id) + (chosen.length ? ` — ${chosen.join(", ")}` : "");
   };
   const toggleSub = (id: string) => setSubs(subs.includes(id) ? subs.filter((x) => x !== id) : [...subs, id]);
@@ -140,7 +143,13 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
   };
   const save = async () => {
     setBusy(true); setErr("");
-    try { await api.saveNiche(client._id, { niche, nicheSubs: subs.filter((x) => niche.includes(x.split(":")[0])), nicheDetails: details, clientDates: dates }); setOpen(false); onSaved(); }
+    const changedOther = JSON.stringify(other) !== JSON.stringify(profile.nicheOther ?? {});
+    if (changedOther && Object.values(other).some(Boolean)) setNote("Buscando datas para o que você escreveu em “Outro”…");
+    try {
+      const r = await api.saveNiche(client._id, { niche, nicheSubs: subs.filter((x) => niche.includes(x.split(":")[0])), nicheOther: Object.fromEntries(Object.entries(other).filter(([k, v]) => niche.includes(k) && v.trim())), nicheDetails: details, clientDates: dates });
+      if (r.aiNote) { setNote(`Nicho salvo, mas não deu para buscar as datas do “Outro”: ${r.aiNote}`); setBusy(false); onSaved(); return; }
+      setNote(""); setOpen(false); onSaved();
+    }
     catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
     setBusy(false);
   };
@@ -151,7 +160,8 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
         <div>
           <p className="eyebrow">Nicho do cliente</p>
           {profile.niche.map((id) => <p key={id} className="mt-1 font-semibold">{label(id)}</p>)}
-          {profile.niche.some((id) => (profile.options.find((o) => o.id === id)?.subs.length ?? 0) > 0 && !(profile.nicheSubs ?? []).some((x) => x.startsWith(id + ":"))) && (
+          {profile.otherCount > 0 && <p className="mt-1 text-xs text-muted-foreground">✨ {profile.otherCount} datas sugeridas para o que foi escrito em “Outro”.</p>}
+          {profile.niche.some((id) => (profile.options.find((o) => o.id === id)?.subs.length ?? 0) > 0 && !(profile.nicheSubs ?? []).some((x) => x.startsWith(id + ":")) && !profile.nicheOther?.[id]) && (
             <p className="mt-1 text-xs text-amber-300">Falta dizer “do quê” dentro do nicho. Clique em Editar.</p>
           )}
           {profile.nicheDetails && <p className="text-xs text-muted-foreground">{profile.nicheDetails}</p>}
@@ -174,7 +184,7 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
       </div>
       {niche.map((id) => {
         const o = profile.options.find((x) => x.id === id);
-        if (!o || o.subs.length === 0) return null;
+        if (!o) return null;
         return (
           <div key={id} className="mt-3 rounded-control bg-secondary/60 p-2.5">
             <p className="text-sm font-semibold">{o.label}: trabalha com o quê?</p>
@@ -183,6 +193,7 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
                 <button key={x.id} onClick={() => toggleSub(x.id)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${subs.includes(x.id) ? "border-primary bg-primary/20 text-white" : "border-border text-muted-foreground hover:text-foreground"}`}>{subs.includes(x.id) ? "✓ " : ""}{x.label}</button>
               ))}
             </div>
+            <div className="mt-2"><Field label="Outro (escreva o que não está na lista)" value={other[id] ?? ""} onChange={(v) => setOther({ ...other, [id]: v })} placeholder="Ex.: moedas, relógios, conserto de óculos…" /></div>
           </div>
         );
       })}
@@ -204,6 +215,7 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
           <Button variant="ghost" disabled={!nd.date || !nd.title} onClick={addDate}>+</Button>
         </div>
       </div>
+      {note && <p className="mt-2 text-xs text-amber-300">{note}</p>}
       <ErrorText>{err}</ErrorText>
       <div className="mt-3 flex justify-end gap-2">
         {!empty && <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>}

@@ -87,6 +87,10 @@ const SUBS: Record<string, Sub[]> = {
       ["11-15", "Limpeza e polimento antes das festas", "Deixar as joias prontas para Natal e Réveillon; prazo de entrega."],
       ["04-15", "Ajuste de alianças antes do casamento", "Redimensionar, polir e regravar antes da temporada de noivas."],
     ] },
+    { id: "moedas", label: "Moedas e ouro para investimento", moments: [
+      ["01-15", "Ouro como reserva de valor no ano novo", "Conteúdo educativo sobre ouro e moedas como investimento, sem prometer rentabilidade."],
+      ["11-20", "Moedas e barras como presente de fim de ano", "Presente que vale para sempre; certificado de autenticidade."],
+    ] },
     { id: "sob-medida", label: "Joias sob medida (ourivesaria)", moments: [["09-15", "Encomendas para o fim de ano", "Prazo de produção: encomendar até o meio de novembro."]] },
   ],
   automotivo: [
@@ -256,7 +260,9 @@ for (const n of NICHES) n.subs = SUBS[n.id] ?? [];
 export type ClientDate = { md: string; title: string; note?: string };
 
 /** Sugestões do nicho e das datas próprias do cliente que caem entre fromIso e os próximos meses. */
-export function nicheSuggestions(fromIso: string, months: number, nicheIds: string[], clientDates: ClientDate[] = [], subIds: string[] = []): Suggestion[] {
+export type OtherDate = { md: string; title: string; tip: string; kind: "data" | "momento"; group: string };
+
+export function nicheSuggestions(fromIso: string, months: number, nicheIds: string[], clientDates: ClientDate[] = [], subIds: string[] = [], otherDates: OtherDate[] = []): Suggestion[] {
   const from = new Date(fromIso + "T00:00:00Z");
   const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, 1));
   const out: Suggestion[] = [];
@@ -270,6 +276,7 @@ export function nicheSuggestions(fromIso: string, months: number, nicheIds: stri
         for (const [md, title, tip] of sub.moments ?? []) out.push({ date: `${y}-${md}`, title, kind: "momento", tags: n.tags, tip, group: sub.label });
       }
     }
+    for (const d of otherDates) if (/^\d{2}-\d{2}$/.test(d.md)) out.push({ date: `${y}-${d.md}`, title: d.title, kind: d.kind === "data" ? "data" : "momento", tags: ["geral"], tip: d.tip, group: d.group });
     for (const d of clientDates) if (/^\d{2}-\d{2}$/.test(d.md)) out.push({ date: `${y}-${d.md}`, title: d.title, kind: "cliente", tags: ["geral"], tip: d.note || "Data do cliente: não deixar passar.", group: "Datas do cliente" });
   }
   return out.filter((s) => s.date >= fromIso && new Date(s.date + "T00:00:00Z") < to).sort((a, b) => a.date.localeCompare(b.date));
@@ -294,9 +301,10 @@ export function guessNiches(text: string): string[] {
 }
 
 /** Rótulo legível do nicho + subnichos (ex.: "Automotivo — Mecânica, Elétrica"). */
-export function nicheLabel(nicheIds: string[], subIds: string[] = []): string[] {
+export function nicheLabel(nicheIds: string[], subIds: string[] = [], other: Record<string, string> = {}): string[] {
   return NICHES.filter((n) => nicheIds.includes(n.id)).map((n) => {
     const subs = (n.subs ?? []).filter((x) => subIds.includes(`${n.id}:${x.id}`)).map((x) => x.label);
+    if (other[n.id]) subs.push(other[n.id]);
     return subs.length ? `${n.label} — ${subs.join(", ")}` : n.label;
   });
 }

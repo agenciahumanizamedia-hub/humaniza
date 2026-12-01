@@ -7,7 +7,8 @@ import { COLLECTIONS, findAll, create, patch } from "../../../../server/db";
 import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
-import { commercialCalendar, segmentTags, nicheSuggestions, guessNiches, NICHES, type ClientDate } from "../../../../server/commercial-dates";
+import { commercialCalendar, segmentTags, nicheSuggestions, guessNiches, NICHES, type ClientDate, type OtherDate } from "../../../../server/commercial-dates";
+import { askClaude } from "../../../../server/ai";
 
 export const KINDS = ["Data importante", "Campanha comercial", "Lançamento", "Captação", "Prazo de aprovação", "Próxima ação", "Evento", "Sazonal"];
 export const STATUS = ["Ideia", "Planejada", "Em produção", "No ar", "Concluída"];
@@ -40,11 +41,12 @@ export const GET: APIRoute = handle(async (_req, { params }) => {
     const tags = [...segmentTags(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""} ${client.brand?.notes ?? ""} ${client.nicheDetails ?? ""}`), ...nicheTags];
     const taken = new Set(rows.map((r) => `${r.date}|${String(r.title).toLowerCase()}`));
     const commercial = commercialCalendar(today, 5).filter((s) => s.tags.some((t) => tags.includes(t))).map((s) => ({ ...s, group: "Calendário comercial" }));
-    suggestions = [...nicheSuggestions(today, 6, niche, clientDates, nicheSubs), ...commercial]
+    suggestions = [...nicheSuggestions(today, 6, niche, clientDates, nicheSubs, Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates : []), ...commercial]
       .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`))
       .sort((a, b) => a.date.localeCompare(b.date));
     profile = {
-      niche, nicheSubs, nicheDetails: client.nicheDetails ?? "", clientDates,
+      niche, nicheSubs, nicheOther: client.nicheOther ?? {}, otherCount: Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates.length : 0,
+      nicheDetails: client.nicheDetails ?? "", clientDates,
       guess: niche.length ? [] : guessNiches(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""}`),
       options: NICHES.map((n) => ({ id: n.id, label: n.label, subs: (n.subs ?? []).map((x) => ({ id: `${n.id}:${x.id}`, label: x.label })) })),
     };
@@ -88,11 +90,45 @@ export const PUT: APIRoute = handle(async (request, { params }) => {
     : [];
   const validSubs = new Set(NICHES.flatMap((n) => (n.subs ?? []).map((x) => `${n.id}:${x.id}`)));
   const nicheSubs = Array.isArray(b.nicheSubs) ? [...new Set(b.nicheSubs.map((x: any) => str(x, 60)).filter((x: string) => validSubs.has(x) && niche.includes(x.split(":")[0])))].slice(0, 15) : [];
-  await patch(COLLECTIONS.clients, client._id, { niche, nicheSubs, nicheDetails: str(b.nicheDetails, 500), clientDates });
+  const nicheOther: Record<string, string> = {};
+  if (b.nicheOther && typeof b.nicheOther === "object") for (const id of niche) { const t = str(b.nicheOther[id as string], 120); if (t) nicheOther[id as string] = t; }
+  const prevOther = JSON.stringify(client.nicheOther ?? {});
+  let nicheOtherDates: OtherDate[] = Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates : [];
+  let aiNote = "";
+  if (JSON.stringify(nicheOther) !== prevOther) {
+    nicheOtherDates = [];
+    if (Object.keys(nicheOther).length) {
+      try { nicheOtherDates = await otherDatesFor(client.name, nicheOther); }
+      catch (e) { aiNote = e instanceof Error ? e.message : String(e); }
+    }
+  }
+  await patch(COLLECTIONS.clients, client._id, { niche, nicheSubs, nicheOther, nicheOtherDates, nicheDetails: str(b.nicheDetails, 500), clientDates });
   await logActivity(access, {
     action: "client.niche",
     description: `${access.name} atualizou o nicho e as datas próprias de ${client.name}.`,
     entityType: "client", entityId: client._id, clientId: client._id,
   });
-  return json({ ok: true });
+  return json({ ok: true, otherDates: nicheOtherDates.length, aiNote });
 });
+
+/** "Outro" escrito pela equipe dentro de um nicho (ex.: moedas): o Claude sugere datas e momentos do ano. */
+async function otherDatesFor(clientName: string, other: Record<string, string>): Promise<OtherDate[]> {
+  const out: OtherDate[] = [];
+  for (const [nicheId, text] of Object.entries(other)) {
+    const niche = NICHES.find((n) => n.id === nicheId)?.label ?? nicheId;
+    const r = await askClaude(
+      "Você é estrategista de conteúdo de uma agência brasileira de redes sociais. Responda só com JSON válido.",
+      `Cliente: ${clientName}. Nicho: ${niche}. Também trabalha com: "${text}".
+Liste de 4 a 8 datas comemorativas ou momentos do ano no Brasil que importam para quem trabalha com "${text}" e que valem conteúdo ou campanha.
+Regras: só inclua datas com dia certo se tiver certeza de que existem; se não tiver, use "momento" com o dia 01 do mês em que o tema começa. Não repita datas comerciais genéricas (Natal, Dia das Mães, Black Friday, Dia dos Namorados).
+Formato: {"itens":[{"md":"MM-DD","titulo":"...","dica":"uma frase prática de conteúdo","tipo":"data"|"momento"}]}`,
+      1500,
+    );
+    for (const it of Array.isArray(r?.itens) ? r.itens : []) {
+      const md = str(it?.md, 5);
+      if (!/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(md)) continue;
+      out.push({ md, title: str(it?.titulo, 120), tip: str(it?.dica, 300), kind: it?.tipo === "data" ? "data" : "momento", group: `Outro: ${text}` });
+    }
+  }
+  return out.filter((d) => d.title).slice(0, 20);
+}

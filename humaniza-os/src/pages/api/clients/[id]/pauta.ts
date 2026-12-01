@@ -43,7 +43,7 @@ async function context(clientId: string, mes: string) {
 }
 
 function segmentOf(client: any) {
-  const niche = nicheLabel(client.niche ?? [], client.nicheSubs ?? []);
+  const niche = nicheLabel(client.niche ?? [], client.nicheSubs ?? [], client.nicheOther ?? {});
   return [...niche, client.nicheDetails, client.serviceType, client.serviceCustom, client.brand?.notes, client.notes].filter(Boolean).join(" · ");
 }
 
@@ -55,7 +55,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
   const [{ data }, ctx, ai] = await Promise.all([loadPauta(client._id, mes), context(client._id, mes), aiSettings()]);
   const tags = segmentTags(segmentOf(client) + " " + client.name);
   const commercial = [
-    ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? [], client.nicheSubs ?? []),
+    ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? [], client.nicheSubs ?? [], client.nicheOtherDates ?? []),
     ...commercialCalendar(`${mes}-01`, 1).filter((s) => s.tags.some((t) => tags.includes(t))),
   ].filter((s) => s.date.startsWith(mes));
   const history = ctx.contents.filter((c) => !c.trashedAt).length;
@@ -206,7 +206,7 @@ Entre 5 e 8 tendências, cada uma com pelo menos uma fonte.`;
     captacao: ctx.capture.length ? ctx.capture : "Data de captação ainda não marcada.",
     datas_do_mes: [
       ...ctx.planned.map((p) => ({ data: p.date, titulo: p.title, tipo: p.kind })),
-      ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? [], client.nicheSubs ?? []).filter((s) => s.date.startsWith(mes)).map((s) => ({ data: s.date, titulo: s.title, dica: s.tip, tipo: s.kind === "momento" ? "momento do nicho" : s.kind === "cliente" ? "data do cliente" : "data do nicho" })),
+      ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? [], client.nicheSubs ?? [], client.nicheOtherDates ?? []).filter((s) => s.date.startsWith(mes)).map((s) => ({ data: s.date, titulo: s.title, dica: s.tip, tipo: s.kind === "momento" ? "momento do nicho" : s.kind === "cliente" ? "data do cliente" : "data do nicho" })),
       ...commercialCalendar(`${mes}-01`, 1).filter((s) => s.date.startsWith(mes) && s.tags.some((t) => tags.includes(t))).map((s) => ({ data: s.date, titulo: s.title, dica: s.tip })),
     ],
     datas_ja_ocupadas: mineContents.filter((c) => !c.trashedAt && String(c.postDate ?? "").startsWith(mes)).map((c) => c.postDate),
