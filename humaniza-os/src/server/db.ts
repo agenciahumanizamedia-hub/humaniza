@@ -36,6 +36,7 @@ const elevatedUpdate = auth.elevate(items.update);
 const elevatedBulkInsert = auth.elevate(items.bulkInsert);
 const elevatedRemove = auth.elevate(items.remove);
 const elevatedBulkSave = auth.elevate(items.bulkSave);
+const elevatedBulkRemove = auth.elevate(items.bulkRemove);
 
 /** Lê itens de uma coleção com filtro (sintaxe de filtro do Wix: { campo: valor } ou { campo: { $in: [...] } }). */
 export async function find(
@@ -89,6 +90,11 @@ export async function createMany(collection: CollectionId, rows: Record<string, 
     ok += res?.bulkActionMetadata?.totalSuccesses ?? res?.results?.length ?? 0;
   }
   return ok;
+}
+
+/** Apaga vários itens pelo _id (lotes de 500). */
+export async function removeMany(collection: CollectionId, ids: string[]): Promise<void> {
+  for (let i = 0; i < ids.length; i += 500) await elevatedBulkRemove(collection, ids.slice(i, i + 500));
 }
 
 export async function removeOne(collection: CollectionId, id: string): Promise<void> {

@@ -3,6 +3,7 @@
 import type { APIRoute } from "astro";
 import { requireAccess, HttpError, requireModule } from "../../../server/access";
 import { COLLECTIONS, findAll } from "../../../server/db";
+import { readMetrics } from "../../../server/metrics-store";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
 import { loadContentFor } from "../../../server/projects";
@@ -14,7 +15,7 @@ export const POST: APIRoute = handle(async (request) => {
   const b = await readJson(request);
   const { content, client } = await loadContentFor(access, str(b.contentId, 100));
   if (content.trashedAt) throw new HttpError(404, "Conteúdo não encontrado.");
-  const media = (await findAll(COLLECTIONS.metrics, { clientId: client._id, source: "ig_media" }))
+  const media = ((await readMetrics(client._id, "ig_media")) as any[])
     .map((m) => m.data ?? {})
     .filter((d) => typeof d.interactions === "number" && typeof d.reach === "number" && d.reach > 0 && d.type !== "Story")
     .sort((a, b) => b.interactions / b.reach - a.interactions / a.reach)

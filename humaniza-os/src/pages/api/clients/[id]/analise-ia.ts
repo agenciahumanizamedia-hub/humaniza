@@ -4,6 +4,7 @@
 import type { APIRoute } from "astro";
 import { requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
 import { COLLECTIONS, findAll } from "../../../../server/db";
+import { readMetrics } from "../../../../server/metrics-store";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
 import { aggregateIg, aggregateAds, daysBetween } from "../../../../server/insights";
@@ -24,7 +25,7 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   const len = daysBetween(de, ate).length;
   const pde = shift(de, -len), pate = shift(de, -1);
   const [metrics, contents, planner] = await Promise.all([
-    findAll(COLLECTIONS.metrics, { clientId: client._id }),
+    readMetrics(client._id) as Promise<any[]>,
     findAll(COLLECTIONS.contents, { clientId: client._id }),
     findAll(COLLECTIONS.planner, { clientId: client._id }),
   ]);

@@ -7,6 +7,7 @@
 import type { APIRoute } from "astro";
 import { requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
 import { COLLECTIONS, find, findAll, create, replace, type Row } from "../../../../server/db";
+import { readMetrics } from "../../../../server/metrics-store";
 import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
@@ -47,7 +48,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
 
   const integ = client.integrations ?? {};
   const [metrics, contents, planner, sync, meta] = await Promise.all([
-    findAll(COLLECTIONS.metrics, { clientId: client._id }),
+    readMetrics(client._id) as Promise<any[]>,
     findAll(COLLECTIONS.contents, { clientId: client._id }),
     findAll(COLLECTIONS.planner, { clientId: client._id }),
     getSyncState(client._id),

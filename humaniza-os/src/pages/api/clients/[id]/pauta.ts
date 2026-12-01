@@ -8,6 +8,7 @@
 import type { APIRoute } from "astro";
 import { requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
 import { COLLECTIONS, findAll, create, patch } from "../../../../server/db";
+import { readMetrics } from "../../../../server/metrics-store";
 import { handle, json } from "../../../../server/http";
 import { readJson, str, historyLine } from "../../../../server/util";
 import { logActivity } from "../../../../server/activity";
@@ -163,7 +164,7 @@ Entre 5 e 8 tendências, cada uma com pelo menos uma fonte.`;
     context(client._id, mes),
     findAll(COLLECTIONS.contents).then((rows) => rows.filter((c) => c.clientId !== client._id)),
     allPautaIdeas(client._id),
-    findAll(COLLECTIONS.metrics, { clientId: client._id, source: "ig_media" }),
+    readMetrics(client._id, "ig_media") as Promise<any[]>,
   ]);
   const mineContents = ctx.contents;
   const mineRefs = [...mineContents.map(contentRef), ...prev.mine.filter((i) => i.id !== replacing).map(ideaRef)];

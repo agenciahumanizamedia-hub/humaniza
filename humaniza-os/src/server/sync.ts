@@ -2,12 +2,12 @@
 // Roda no servidor por agendamento (a cada hora, disparado pelo GitHub Actions) e também pelo botão
 // "Sincronizar agora". Grava dados por dia/publicação/campanha; as telas só leem o banco. Se o Meta
 // falhar, os dados anteriores continuam valendo e o estado da conexão mostra a pendência.
-import { COLLECTIONS, find, findAll, create, replace, saveMany, getOne, type Row } from "./db";
+import { COLLECTIONS, find, findAll, create, replace, getOne, type Row } from "./db";
+import { readMetrics, writeMetrics, type MetricRow } from "./metrics-store";
 import { MetaError, igDay, igProfile, igMediaList, igMediaInsights, adsDaily, getMetaSettings } from "./meta";
 
 export const todayBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 export const addDays = (d: string, n: number) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
-const rid = (source: string, clientId: string, key: string) => `${source}_${clientId.replace(/-/g, "").slice(0, 12)}_${key}`.replace(/[^A-Za-z0-9_-]/g, "-").slice(0, 120);
 
 export type ConnState = { state: "ok" | "pendente" | "erro" | "aguardando"; lastSuccess: string; lastAttempt: string; message: string; backfilledTo?: string };
 export async function getSyncState(clientId: string): Promise<{ row: Row | null; ig: ConnState; ads: ConnState }> {
@@ -49,9 +49,9 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
   // ---------- Instagram ----------
   if (integ.igUserId) {
     try {
-      const rows: Record<string, unknown>[] = [];
+      const rows: MetricRow[] = [];
       const profile = await igProfile(integ.igUserId);
-      rows.push({ _id: rid("igp", clientId, today), clientId, source: "ig_profile", key: today, date: today, month: today.slice(0, 7), data: profile, fetchedAt: new Date().toISOString() });
+      rows.push({ clientId, source: "ig_profile", key: today, date: today, month: today.slice(0, 7), data: profile, fetchedAt: new Date().toISOString() });
 
       // Dias: os 3 mais recentes sempre; o histórico (até 90 dias) é completado aos poucos.
       const days = [today, addDays(today, -1), addDays(today, -2)];
@@ -65,13 +65,13 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
       }
       for (const d of days) {
         const data = await igDay(integ.igUserId, d);
-        rows.push({ _id: rid("igd", clientId, d), clientId, source: "ig_day", key: d, date: d, month: d.slice(0, 7), data, fetchedAt: new Date().toISOString() });
+        rows.push({ clientId, source: "ig_day", key: d, date: d, month: d.slice(0, 7), data, fetchedAt: new Date().toISOString() });
       }
 
       // Publicações dos últimos 90 dias. Recentes (7 dias) atualizam a cada rodada; as outras, 1x/dia.
       const sinceIso = new Date(Date.parse(limit + "T03:00:00Z")).toISOString();
       const media = await igMediaList(integ.igUserId, sinceIso);
-      const stored = new Map((await findAll(COLLECTIONS.metrics, { clientId, source: "ig_media" })).map((r) => [r.key, r]));
+      const stored = new Map((await readMetrics(clientId, "ig_media")).map((r) => [r.key, r]));
       let budget = opts.full ? 120 : 50;
       for (const m of media) {
         const old = stored.get(m.id);
@@ -81,9 +81,9 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
         budget--;
         const data = await igMediaInsights(m);
         const date = new Date(Date.parse(m.timestamp) - 3 * 3600e3).toISOString().slice(0, 10);
-        rows.push({ _id: rid("igm", clientId, m.id), clientId, source: "ig_media", key: m.id, date, month: date.slice(0, 7), data, fetchedAt: new Date().toISOString() });
+        rows.push({ clientId, source: "ig_media", key: m.id, date, month: date.slice(0, 7), data, fetchedAt: new Date().toISOString() });
       }
-      await saveMany(COLLECTIONS.metrics, rows);
+      await writeMetrics(clientId, rows);
       ig = { state: "ok", lastSuccess: new Date().toISOString(), lastAttempt: new Date().toISOString(), message: "", backfilledTo: cursor };
       report.igRows = rows.length;
     } catch (e) {
@@ -97,10 +97,10 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
     try {
       const since = ads.lastSuccess && !opts.full ? addDays(today, -7) : addDays(today, -90);
       const daily = await adsDaily(integ.adAccountId, since, today);
-      const rows = daily.map((r) => ({
-        _id: rid("ads", clientId, `${r.date}_${r.campaignId}`), clientId, source: "ads_day", key: `${r.date}:${r.campaignId}`, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: new Date().toISOString(),
+      const rows: MetricRow[] = daily.map((r) => ({
+        clientId, source: "ads_day", key: `${r.date}:${r.campaignId}`, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: new Date().toISOString(),
       }));
-      await saveMany(COLLECTIONS.metrics, rows);
+      await writeMetrics(clientId, rows);
       ads = { state: "ok", lastSuccess: new Date().toISOString(), lastAttempt: new Date().toISOString(), message: "" };
       report.adsRows = rows.length;
     } catch (e) {
