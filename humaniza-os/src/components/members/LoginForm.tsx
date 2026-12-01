@@ -39,10 +39,15 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
     setBusy(true);
     try {
       const options = { returnTo: returnTo() };
-      const result =
+      let result =
         mode === "login"
           ? await login(email, password, options)
           : await register(email, password, PROFILE_ON_SIGNUP ? { firstName, lastName } : undefined, options);
+      // Sessão antiga presa no navegador ("You are already signed in."): encerra a sessão e entra de novo.
+      if (mode === "login" && result.state === "FAILURE" && /already signed in/i.test(result.error ?? "")) {
+        await fetch(`/api/auth/logout?returnToUrl=${encodeURIComponent("/login")}`, { method: "POST", redirect: "manual", credentials: "include" }).catch(() => null);
+        result = await login(email, password, options);
+      }
       if (result.state === "SUCCESS" && result.redirectUrl) return; // navigating to Wix and back
       if (result.state === "SUCCESS") done();
       if (result.state === "EMAIL_VERIFICATION_REQUIRED") setVerification(true);
@@ -143,6 +148,7 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 
 function traduzErro(message: string): string {
   if (/wrong email or password/i.test(message)) return "E-mail ou senha incorretos.";
+  if (/already signed in/i.test(message)) return "Já havia uma sessão aberta neste navegador. Clique em Entrar de novo; se continuar, saia em /painel (botão Sair) e entre outra vez.";
   if (/reset your password/i.test(message)) return "Você precisa criar uma nova senha. Use “Primeiro acesso ou esqueceu a senha?”.";
   return message;
 }
