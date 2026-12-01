@@ -7,7 +7,7 @@ import { COLLECTIONS, findAll, create, patch } from "../../../../server/db";
 import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
-import { commercialCalendar, segmentTags, nicheSuggestions, guessNiches, NICHES, type ClientDate, type OtherDate } from "../../../../server/commercial-dates";
+import { commercialCalendar, segmentTags, nicheSuggestions, guessNiches, withWhy, NICHES, type ClientDate, type OtherDate } from "../../../../server/commercial-dates";
 import { askClaude } from "../../../../server/ai";
 
 export const KINDS = ["Data importante", "Campanha comercial", "Lançamento", "Captação", "Prazo de aprovação", "Próxima ação", "Evento", "Sazonal"];
@@ -15,7 +15,7 @@ export const STATUS = ["Ideia", "Planejada", "Em produção", "No ar", "Concluí
 
 export function plannerView(r: any, client: boolean) {
   const v: any = {
-    _id: r._id, date: r.date ?? "", endDate: r.endDate ?? "", kind: r.kind ?? KINDS[0], title: r.title ?? "", description: r.description ?? "",
+    _id: r._id, date: r.date ?? "", endDate: r.endDate ?? "", kind: r.kind ?? KINDS[0], title: r.title ?? "", description: r.description ?? "", why: r.why ?? "",
     status: r.status ?? STATUS[0], color: r.color ?? "", visibleToClient: !!r.visibleToClient,
   };
   if (!client) Object.assign(v, { budget: r.budget ?? "", channels: r.channels ?? [], internalNote: r.internalNote ?? "" });
@@ -44,6 +44,7 @@ export const GET: APIRoute = handle(async (_req, { params }) => {
     suggestions = [...nicheSuggestions(today, 6, niche, clientDates, nicheSubs, Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates : []), ...commercial]
       .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`))
       .sort((a, b) => a.date.localeCompare(b.date));
+    suggestions = withWhy(suggestions, client.name);
     profile = {
       niche, nicheSubs, nicheOther: client.nicheOther ?? {}, otherCount: Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates.length : 0,
       nicheDetails: client.nicheDetails ?? "", clientDates,
@@ -64,7 +65,7 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   if (!title || !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new HttpError(400, "Informe título e data.");
   const row = await create(COLLECTIONS.planner, {
     clientId: client._id, date, endDate: /^\d{4}-\d{2}-\d{2}$/.test(str(b.endDate, 10)) ? str(b.endDate, 10) : "",
-    kind: KINDS.includes(str(b.kind, 40)) ? str(b.kind, 40) : KINDS[0], title, description: str(b.description, 3000),
+    kind: KINDS.includes(str(b.kind, 40)) ? str(b.kind, 40) : KINDS[0], title, description: str(b.description, 3000), why: str(b.why, 1500),
     status: STATUS.includes(str(b.status, 40)) ? str(b.status, 40) : STATUS[0], visibleToClient: b.visibleToClient !== false,
     budget: str(b.budget, 60), channels: Array.isArray(b.channels) ? b.channels.map((c: any) => str(c, 40)).slice(0, 10) : [],
     internalNote: str(b.internalNote, 2000), color: str(b.color, 7), trashedAt: "", createdBy: access.email,

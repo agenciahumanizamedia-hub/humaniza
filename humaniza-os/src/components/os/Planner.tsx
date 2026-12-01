@@ -65,6 +65,7 @@ export function PlannerTab({ me, client }: { me: Me; client: Client }) {
                       </div>
                       <p className="text-sm text-muted-foreground">{brDate(i.date)}{i.endDate ? ` até ${brDate(i.endDate)}` : ""}{staff && i.budget ? ` · verba ${i.budget}` : ""}{staff && i.channels?.length ? ` · ${i.channels.join(", ")}` : ""}</p>
                       {i.description && <p className="mt-1 whitespace-pre-wrap text-sm">{i.description}</p>}
+                      {i.why && <p className="mt-1.5 whitespace-pre-wrap rounded bg-primary/10 px-2 py-1 text-xs text-[#d9d8ff]"><b>Por que é importante:</b> {i.why}</p>}
                       {staff && i.internalNote && <p className="mt-1 text-xs text-muted-foreground">Interno: {i.internalNote}</p>}
                     </button>
                   </li>
@@ -77,7 +78,7 @@ export function PlannerTab({ me, client }: { me: Me; client: Client }) {
           <div className="grid h-fit gap-4">
             <NicheCard client={client} profile={data.profile} onSaved={() => { reload(); say("Nicho salvo. Sugestões atualizadas."); }} />
             <SuggestionsCard client={client} suggestions={data.suggestions} hasNiche={data.profile.niche.length > 0}
-              onAdd={(s) => setEdit({ title: s.title, date: s.date, kind: s.kind === "campanha" ? "Campanha comercial" : s.kind === "momento" ? "Sazonal" : "Data importante", status: "Ideia", description: s.tip, visibleToClient: true })} />
+              onAdd={(s) => setEdit({ title: s.title, date: s.date, kind: s.kind === "campanha" ? "Campanha comercial" : s.kind === "momento" ? "Sazonal" : "Data importante", status: "Ideia", description: s.tip, why: s.why ?? "", visibleToClient: true })} />
           </div>
         )}
       </div>
@@ -233,6 +234,7 @@ function SuggestionRow({ s, onAdd }: { s: Suggestion; onAdd: () => void }) {
         <button onClick={onAdd} className="shrink-0 rounded-control bg-primary/15 px-2 py-1 text-xs font-semibold text-[#c9c7ff] hover:bg-primary/25">+ Adicionar</button>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{s.tip}</p>
+      {s.why && <p className="mt-1.5 rounded bg-primary/10 px-2 py-1 text-xs text-[#d9d8ff]"><b>Por quê:</b> {s.why}</p>}
     </li>
   );
 }
@@ -240,7 +242,7 @@ function SuggestionRow({ s, onAdd }: { s: Suggestion; onAdd: () => void }) {
 function PlannerModal({ client, item, onClose, onDone }: { client: Client; item: Partial<PlannerItem>; onClose: () => void; onDone: (m: string) => void }) {
   const [f, setF] = useState({
     title: item.title ?? "", date: item.date ?? "", endDate: item.endDate ?? "", kind: item.kind ?? KINDS[1], status: item.status ?? STATUS[0],
-    description: item.description ?? "", internalNote: item.internalNote ?? "", budget: item.budget ?? "", channels: (item.channels ?? []).join(", "), visibleToClient: item.visibleToClient !== false,
+    description: item.description ?? "", why: item.why ?? "", internalNote: item.internalNote ?? "", budget: item.budget ?? "", channels: (item.channels ?? []).join(", "), visibleToClient: item.visibleToClient !== false,
   });
   const [err, setErr] = useState("");
   const [busy, setBusy] = useState(false);
@@ -257,6 +259,7 @@ function PlannerModal({ client, item, onClose, onDone }: { client: Client; item:
           <Select label="Situação" value={f.status} onChange={set("status")} options={STATUS} />
         </div>
         <Area label="Ideia / descrição (o cliente vê)" value={f.description} onChange={set("description")} rows={3} />
+        <Area label="Por que é importante para o cliente (o cliente vê)" value={f.why} onChange={set("why")} rows={3} />
         <div className="grid grid-cols-2 gap-2">
           <Field label="Verba prevista" value={f.budget} onChange={set("budget")} placeholder="R$ 500" />
           <Field label="Canais" value={f.channels} onChange={set("channels")} placeholder="Instagram, anúncios, WhatsApp" />

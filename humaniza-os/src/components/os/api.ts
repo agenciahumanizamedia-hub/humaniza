@@ -74,8 +74,8 @@ export interface AiAnalysis {
   model: string; summary: string; suggestions: Suggestion2[]; nextSteps: string[];
   hooks: { theme: string; current: string; suggested: string; why: string }[]; themes: { theme: string; why: string; idea: string }[];
 }
-export interface PlannerItem { _id: string; date: string; endDate: string; kind: string; title: string; description: string; status: string; color: string; visibleToClient: boolean; budget?: string; channels?: string[]; internalNote?: string }
-export interface Suggestion { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string }
+export interface PlannerItem { _id: string; date: string; endDate: string; kind: string; title: string; description: string; why?: string; status: string; color: string; visibleToClient: boolean; budget?: string; channels?: string[]; internalNote?: string }
+export interface Suggestion { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string; why?: string }
 export interface ClientDate { md: string; title: string; note?: string }
 export interface NicheProfile { niche: string[]; nicheSubs: string[]; nicheOther: Record<string, string>; otherCount: number; nicheDetails: string; clientDates: ClientDate[]; guess: string[]; options: { id: string; label: string; subs: { id: string; label: string }[] }[] }
 export interface MetaStatus {

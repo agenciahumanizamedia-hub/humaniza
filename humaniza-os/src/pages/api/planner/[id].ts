@@ -27,6 +27,7 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   if ("kind" in b && KINDS.includes(str(b.kind, 40))) c.kind = str(b.kind, 40);
   if ("status" in b && STATUS.includes(str(b.status, 40))) c.status = str(b.status, 40);
   if ("description" in b) c.description = str(b.description, 3000);
+  if ("why" in b) c.why = str(b.why, 1500);
   if ("internalNote" in b) c.internalNote = str(b.internalNote, 2000);
   if ("budget" in b) c.budget = str(b.budget, 60);
   if ("visibleToClient" in b) c.visibleToClient = !!b.visibleToClient;

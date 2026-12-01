@@ -1,6 +1,6 @@
 // Calendário comercial brasileiro: datas fixas, móveis (Carnaval, Páscoa, Dia das Mães/Pais,
 // Black Friday…) e datas de profissões, para sugerir campanhas a cada cliente.
-export type Suggestion = { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string };
+export type Suggestion = { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string; why?: string };
 
 function easter(y: number) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
@@ -307,4 +307,40 @@ export function nicheLabel(nicheIds: string[], subIds: string[] = [], other: Rec
     if (other[n.id]) subs.push(other[n.id]);
     return subs.length ? `${n.label} — ${subs.join(", ")}` : n.label;
   });
+}
+
+// Por que cada data importa para o cliente (texto que a equipe e o cliente leem).
+const WHY: Record<string, string> = {
+  "Ano Novo": "Começo de ano é quando as pessoas fazem planos e escolhem com quem vão se relacionar; aparecer agradecendo e mostrando o que vem por aí deixa a marca lembrada.",
+  "Dia Internacional da Mulher": "É uma das datas com mais conversa nas redes; homenagear com histórias reais aproxima a marca do público feminino sem parecer só venda.",
+  "Dia do Consumidor": "As pessoas esperam condições especiais nesse dia; é uma chance de vender fora das grandes datas e testar anúncios com custo menor.",
+  "Dia Mundial da Saúde": "O tema saúde está em alta nesse dia; conteúdo educativo posiciona o cliente como referência e gera confiança para agendar.",
+  "Dia dos Namorados": "Uma das três maiores datas de presente do ano: casais procuram o que dar com até 3 semanas de antecedência.",
+  "Dia do Cliente": "Valoriza quem já compra: cliente antigo que se sente lembrado volta e indica.",
+  "Dia das Crianças": "Pais e avós estão procurando presentes e programas; conteúdo de família aproxima e vende.",
+  "Halloween": "Tema leve que gera engajamento rápido nos stories, sem custo alto.",
+  "Dia da Consciência Negra": "Data de reflexão: posicionar a marca com respeito fortalece a imagem; não é para vender.",
+  "Natal": "A maior data de vendas do ano: quem começa a comunicar no fim de novembro pega o público que compra antes.",
+  "Réveillon": "Fecha o ano lembrando os clientes e abre espaço para os planos do ano seguinte.",
+  "Carnaval": "Muda a rotina das pessoas; avisar horários e entrar no clima mantém a marca presente.",
+  "Sexta-feira Santa": "Feriado: avisar o funcionamento evita cliente perdido e reclamação.",
+  "Páscoa": "Data de presentes e encontros em família; quem se planeja 3 semanas antes vende mais.",
+  "Dia das Mães": "A segunda maior data do varejo: muita gente compra presente e está aberta a ofertas.",
+  "Dia dos Pais": "Data de presente com público que costuma decidir em cima da hora: campanha 2 a 3 semanas antes.",
+  "Black Friday": "O público espera desconto e compara preços; ficar de fora significa perder a venda para o concorrente.",
+  "Cyber Monday": "Última chance para quem não comprou na Black Friday.",
+  "Campanha de vacinação contra a gripe": "Na época da campanha as pessoas procuram onde vacinar e o que fazer; a farmácia que informa primeiro vira a referência do bairro e recebe a visita.",
+};
+
+function genericWhy(s: Suggestion, client: string): string {
+  if (s.kind === "cliente") return `É uma data da própria ${client}: comemorar humaniza a marca, gera proximidade e vira motivo para uma condição especial.`;
+  if (s.kind === "momento") return `É o período do ano em que o público de ${s.group || "esse segmento"} está decidindo a compra: aparecer com o conteúdo certo nessa hora transforma interesse em cliente para a ${client}.`;
+  if (s.group && s.group !== "Calendário comercial") return `Data ligada ao ramo da ${client} (${s.group}): o público espera que a marca fale dela, e é uma forma natural de mostrar autoridade no assunto.`;
+  if (s.kind === "campanha") return `Data de alto consumo: as pessoas já estão procurando o que comprar, e quem aparece antes vende mais.`;
+  return `Data em que o público está falando do tema; entrar na conversa mantém a ${client} lembrada.`;
+}
+
+/** Acrescenta o "por quê" em cada sugestão, citando o cliente. */
+export function withWhy(list: Suggestion[], client: string): Suggestion[] {
+  return list.map((s) => ({ ...s, why: WHY[s.title] ? `Para a ${client}: ${WHY[s.title].charAt(0).toLowerCase()}${WHY[s.title].slice(1)}` : genericWhy(s, client) }));
 }
