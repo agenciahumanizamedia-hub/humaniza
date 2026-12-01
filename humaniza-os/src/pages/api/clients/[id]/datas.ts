@@ -3,11 +3,11 @@
 // POST /api/clients/:id/datas — adiciona uma data/campanha (equipe/admin).
 import type { APIRoute } from "astro";
 import { requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
-import { COLLECTIONS, findAll, create } from "../../../../server/db";
+import { COLLECTIONS, findAll, create, patch } from "../../../../server/db";
 import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
-import { commercialCalendar, segmentTags } from "../../../../server/commercial-dates";
+import { commercialCalendar, segmentTags, nicheSuggestions, guessNiches, NICHES, type ClientDate } from "../../../../server/commercial-dates";
 
 export const KINDS = ["Data importante", "Campanha comercial", "Lançamento", "Captação", "Prazo de aprovação", "Próxima ação", "Evento", "Sazonal"];
 export const STATUS = ["Ideia", "Planejada", "Em produção", "No ar", "Concluída"];
@@ -31,14 +31,24 @@ export const GET: APIRoute = handle(async (_req, { params }) => {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const today = new Date().toISOString().slice(0, 10);
   let suggestions: any[] = [];
+  let profile: any = null;
   if (!isClient) {
-    const tags = segmentTags(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""} ${client.brand?.notes ?? ""}`);
+    const niche: string[] = Array.isArray(client.niche) ? client.niche : [];
+    const clientDates: ClientDate[] = Array.isArray(client.clientDates) ? client.clientDates : [];
+    const nicheTags = NICHES.filter((n) => niche.includes(n.id)).flatMap((n) => n.tags);
+    const tags = [...segmentTags(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""} ${client.brand?.notes ?? ""} ${client.nicheDetails ?? ""}`), ...nicheTags];
     const taken = new Set(rows.map((r) => `${r.date}|${String(r.title).toLowerCase()}`));
-    suggestions = commercialCalendar(today, 5)
-      .filter((s) => s.tags.some((t) => tags.includes(t)))
-      .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`));
+    const commercial = commercialCalendar(today, 5).filter((s) => s.tags.some((t) => tags.includes(t))).map((s) => ({ ...s, group: "Calendário comercial" }));
+    suggestions = [...nicheSuggestions(today, 6, niche, clientDates), ...commercial]
+      .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    profile = {
+      niche, nicheDetails: client.nicheDetails ?? "", clientDates,
+      guess: niche.length ? [] : guessNiches(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""}`),
+      options: NICHES.map((n) => ({ id: n.id, label: n.label })),
+    };
   }
-  return json({ items: rows.map((r) => plannerView(r, isClient)), suggestions });
+  return json({ items: rows.map((r) => plannerView(r, isClient)), suggestions, profile });
 });
 
 export const POST: APIRoute = handle(async (request, { params }) => {
@@ -62,4 +72,24 @@ export const POST: APIRoute = handle(async (request, { params }) => {
     entityType: "planner", entityId: row._id, clientId: client._id, visibleToClient: b.visibleToClient !== false,
   });
   return json({ _id: row._id }, 201);
+});
+
+// PUT /api/clients/:id/datas — nicho do cliente e datas próprias que se repetem todo ano (equipe/admin).
+export const PUT: APIRoute = handle(async (request, { params }) => {
+  const access = await requireAccess(["admin", "team"]);
+  requireModule(access, "calendario");
+  const client = await loadClientFor(access, params.id!);
+  const b = await readJson(request);
+  const ids = new Set(NICHES.map((n) => n.id));
+  const niche = Array.isArray(b.niche) ? [...new Set(b.niche.map((x: any) => str(x, 30)).filter((x: string) => ids.has(x)))].slice(0, 5) : [];
+  const clientDates = Array.isArray(b.clientDates)
+    ? b.clientDates.map((d: any) => ({ md: str(d?.md, 5), title: str(d?.title, 120), note: str(d?.note, 300) })).filter((d: any) => /^\d{2}-\d{2}$/.test(d.md) && d.title).slice(0, 30)
+    : [];
+  await patch(COLLECTIONS.clients, client._id, { niche, nicheDetails: str(b.nicheDetails, 500), clientDates });
+  await logActivity(access, {
+    action: "client.niche",
+    description: `${access.name} atualizou o nicho e as datas próprias de ${client.name}.`,
+    entityType: "client", entityId: client._id, clientId: client._id,
+  });
+  return json({ ok: true });
 });

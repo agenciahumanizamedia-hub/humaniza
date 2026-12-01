@@ -704,6 +704,16 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
             </div>
           )}
           {syncMsg && <p className="mt-2 text-sm text-emerald-300">{syncMsg}</p>}
+          <details className="mt-3 rounded-control bg-secondary/60 p-3 text-sm">
+            <summary className="cursor-pointer font-semibold">A conta do cliente não aparece na lista? Como conectar</summary>
+            <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-muted-foreground">
+              <li><b className="text-foreground">Compartilhe com a Agência Humaniza</b> (não transfere nada; o cliente continua dono): no Meta Business Suite do portfólio do cliente, em Configurações → Páginas / Contas de anúncios → <i>Atribuir parceiro</i> → ID da empresa <b className="text-foreground">365476423313598</b>. Página com acesso <i>Insights</i>; conta de anúncios com <i>Ver desempenho</i>.</li>
+              <li><b className="text-foreground">Dê acesso ao painel</b>: no portfólio Agência Humaniza, Configurações → Usuários do sistema → <i>painel humaniza</i> → ⋯ → Atribuir ativos → marque a Página (Insights) e a conta de anúncios (Ver desempenho).</li>
+              <li><b className="text-foreground">O Instagram precisa estar vinculado à Página</b> do Facebook (no app do Instagram: Editar perfil → Página). Ele aparece aqui pela Página.</li>
+              <li>Feche e abra esta janela: a conta aparece nas listas acima. Escolha e clique em <i>Salvar e sincronizar agora</i>.</li>
+            </ol>
+            <p className="mt-2 text-xs text-muted-foreground">Nunca use “Reivindicar” nem “Desativar conta comercial”: isso move a conta e pode derrubar campanhas ativas.</p>
+          </details>
         </section>
         <ErrorText>{err}</ErrorText>
         <div className="flex flex-wrap justify-end gap-2">

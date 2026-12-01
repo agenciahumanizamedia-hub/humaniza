@@ -1,7 +1,7 @@
 // Aba "Datas e campanhas" do cliente: datas importantes e campanhas comerciais dos próximos meses,
 // em linha do tempo por mês, com sugestões do calendário comercial e do segmento do cliente.
 import { useState } from "react";
-import { api, type Client, type Me, type PlannerItem, type Suggestion } from "./api";
+import { api, type Client, type ClientDate, type Me, type NicheProfile, type PlannerItem, type Suggestion } from "./api";
 import { Area, Button, Card, ErrorText, Field, Modal, Pill, Select, Skeleton, brDate, monthLabel, useLoad, useToast } from "./ui";
 
 const KINDS = ["Data importante", "Campanha comercial", "Lançamento", "Captação", "Prazo de aprovação", "Próxima ação", "Evento", "Sazonal"];
@@ -73,15 +73,12 @@ export function PlannerTab({ me, client }: { me: Me; client: Client }) {
             </div>
           ))}
         </div>
-        {staff && (
-          <Card className="h-fit">
-            <p className="eyebrow">✨ Sugestões para {client.name}</p>
-            <p className="mt-1 text-xs text-muted-foreground">Calendário comercial dos próximos meses, filtrado pelo segmento do cliente.</p>
-            <ul className="mt-3 grid gap-2">
-              {data.suggestions.slice(0, 14).map((s) => <SuggestionRow key={s.date + s.title} s={s} onAdd={() => setEdit({ title: s.title, date: s.date, kind: s.kind === "campanha" ? "Campanha comercial" : "Data importante", status: "Ideia", description: s.tip, visibleToClient: true })} />)}
-              {data.suggestions.length === 0 && <li className="text-sm text-muted-foreground">Todas as sugestões já foram usadas.</li>}
-            </ul>
-          </Card>
+        {staff && data.profile && (
+          <div className="grid h-fit gap-4">
+            <NicheCard client={client} profile={data.profile} onSaved={() => { reload(); say("Nicho salvo. Sugestões atualizadas."); }} />
+            <SuggestionsCard client={client} suggestions={data.suggestions} hasNiche={data.profile.niche.length > 0}
+              onAdd={(s) => setEdit({ title: s.title, date: s.date, kind: s.kind === "campanha" ? "Campanha comercial" : s.kind === "momento" ? "Sazonal" : "Data importante", status: "Ideia", description: s.tip, visibleToClient: true })} />
+          </div>
         )}
       </div>
       {edit && <PlannerModal client={client} item={edit} onClose={() => setEdit(null)} onDone={(m) => { setEdit(null); reload(); say(m); }} />}
@@ -90,11 +87,114 @@ export function PlannerTab({ me, client }: { me: Me; client: Client }) {
   );
 }
 
+const SUG_ICON: Record<string, string> = { campanha: "💰", data: "📌", momento: "🎯", cliente: "⭐" };
+const FILTERS = [["todas", "Todas"], ["nicho", "Do nicho"], ["cliente", "Do cliente"], ["comercial", "Comerciais"]] as const;
+
+function SuggestionsCard({ client, suggestions, hasNiche, onAdd }: { client: Client; suggestions: Suggestion[]; hasNiche: boolean; onAdd: (s: Suggestion) => void }) {
+  const [filter, setFilter] = useState<(typeof FILTERS)[number][0]>("todas");
+  const [more, setMore] = useState(false);
+  const list = suggestions.filter((s) =>
+    filter === "todas" ? true : filter === "cliente" ? s.kind === "cliente" : filter === "comercial" ? s.group === "Calendário comercial" : s.kind !== "cliente" && s.group !== "Calendário comercial");
+  const shown = more ? list : list.slice(0, 12);
+  return (
+    <Card>
+      <p className="eyebrow">✨ Sugestões para {client.name}</p>
+      <p className="mt-1 text-xs text-muted-foreground">
+        {hasNiche ? "Datas e momentos do nicho, datas do cliente e calendário comercial dos próximos meses. Só entra no planejamento o que você adicionar." : "Calendário comercial. Escolha o nicho acima para ver as datas e momentos do segmento."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {FILTERS.map(([id, label]) => (
+          <button key={id} onClick={() => setFilter(id)} className={`rounded-full px-2.5 py-1 text-xs font-semibold ${filter === id ? "bg-primary text-white" : "bg-secondary text-muted-foreground hover:text-foreground"}`}>{label}</button>
+        ))}
+      </div>
+      <ul className="mt-3 grid gap-2">
+        {shown.map((s) => <SuggestionRow key={s.date + s.title} s={s} onAdd={() => onAdd(s)} />)}
+        {list.length === 0 && <li className="text-sm text-muted-foreground">Nenhuma sugestão aqui nos próximos meses.</li>}
+      </ul>
+      {list.length > 12 && <button onClick={() => setMore(!more)} className="mt-2 text-xs font-semibold text-[#c9c7ff]">{more ? "Mostrar menos" : `Ver todas (${list.length})`}</button>}
+    </Card>
+  );
+}
+
+function NicheCard({ client, profile, onSaved }: { client: Client; profile: NicheProfile; onSaved: () => void }) {
+  const empty = profile.niche.length === 0;
+  const [open, setOpen] = useState(empty);
+  const [niche, setNiche] = useState<string[]>(empty ? profile.guess : profile.niche);
+  const [details, setDetails] = useState(profile.nicheDetails);
+  const [dates, setDates] = useState<ClientDate[]>(profile.clientDates);
+  const [nd, setNd] = useState({ date: "", title: "" });
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const label = (id: string) => profile.options.find((o) => o.id === id)?.label ?? id;
+  const toggle = (id: string) => setNiche(niche.includes(id) ? niche.filter((x) => x !== id) : [...niche, id]);
+  const addDate = () => {
+    if (!nd.date || !nd.title) return;
+    setDates([...dates, { md: nd.date.slice(5), title: nd.title }]);
+    setNd({ date: "", title: "" });
+  };
+  const save = async () => {
+    setBusy(true); setErr("");
+    try { await api.saveNiche(client._id, { niche, nicheDetails: details, clientDates: dates }); setOpen(false); onSaved(); }
+    catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+    setBusy(false);
+  };
+
+  if (!open) return (
+    <Card>
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <p className="eyebrow">Nicho do cliente</p>
+          <p className="mt-1 font-semibold">{profile.niche.map(label).join(" · ")}</p>
+          {profile.nicheDetails && <p className="text-xs text-muted-foreground">{profile.nicheDetails}</p>}
+          {profile.clientDates.length > 0 && <p className="mt-1 text-xs text-muted-foreground">⭐ {profile.clientDates.map((d) => `${d.title} (${d.md.split("-").reverse().join("/")})`).join(" · ")}</p>}
+        </div>
+        <button onClick={() => setOpen(true)} className="shrink-0 rounded-control bg-secondary px-2 py-1 text-xs font-semibold hover:bg-secondary/70">Editar</button>
+      </div>
+    </Card>
+  );
+
+  return (
+    <Card className="border-primary/40">
+      <p className="eyebrow">{empty ? "Pergunta rápida" : "Nicho do cliente"}</p>
+      <p className="mt-1 font-semibold">{client.name} trabalha com o quê?</p>
+      <p className="text-xs text-muted-foreground">Com isso o sistema sugere as datas e os momentos do segmento (ex.: noivas e formaturas para joias).{empty && profile.guess.length ? " Já marquei o que parece ser; confira." : ""}</p>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {profile.options.map((o) => (
+          <button key={o.id} onClick={() => toggle(o.id)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${niche.includes(o.id) ? "border-primary bg-primary/20 text-white" : "border-border text-muted-foreground hover:text-foreground"}`}>{niche.includes(o.id) ? "✓ " : ""}{o.label}</button>
+        ))}
+      </div>
+      <div className="mt-3"><Field label="Detalhes (opcional)" value={details} onChange={setDetails} placeholder="Ex.: alianças de casamento, foco em noivas e formaturas" /></div>
+      <div className="mt-3">
+        <p className="text-sm font-semibold">⭐ Datas do cliente (todo ano)</p>
+        <p className="text-xs text-muted-foreground">Aniversário da marca, da loja, do dono, data de fundação… para não esquecer de comemorar.</p>
+        <ul className="mt-2 grid gap-1">
+          {dates.map((d, i) => (
+            <li key={i} className="flex items-center justify-between rounded-control bg-secondary px-2 py-1 text-sm">
+              <span>{d.md.split("-").reverse().join("/")} · {d.title}</span>
+              <button onClick={() => setDates(dates.filter((_, j) => j !== i))} className="text-xs text-muted-foreground hover:text-foreground">remover</button>
+            </li>
+          ))}
+        </ul>
+        <div className="mt-2 grid grid-cols-[auto_1fr_auto] items-end gap-2">
+          <Field label="Data" type="date" value={nd.date} onChange={(v) => setNd({ ...nd, date: v })} />
+          <Field label="O que é" value={nd.title} onChange={(v) => setNd({ ...nd, title: v })} placeholder="Aniversário da loja" />
+          <Button variant="ghost" disabled={!nd.date || !nd.title} onClick={addDate}>+</Button>
+        </div>
+      </div>
+      <ErrorText>{err}</ErrorText>
+      <div className="mt-3 flex justify-end gap-2">
+        {!empty && <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>}
+        <Button disabled={busy || niche.length === 0} onClick={save}>{busy ? "Salvando…" : "Salvar nicho"}</Button>
+      </div>
+    </Card>
+  );
+}
+
 function SuggestionRow({ s, onAdd }: { s: Suggestion; onAdd: () => void }) {
   return (
     <li className="rounded-control border border-border p-2.5 text-sm">
       <div className="flex items-start justify-between gap-2">
-        <div><p className="font-semibold">{s.kind === "campanha" ? "💰" : "📌"} {s.title}</p><p className="text-xs text-muted-foreground">{brDate(s.date)} · em {daysUntil(s.date)} dias</p></div>
+        <div><p className="font-semibold">{SUG_ICON[s.kind] ?? "📌"} {s.title}</p><p className="text-xs text-muted-foreground">{brDate(s.date)} · {daysUntil(s.date) === 0 ? "hoje" : `em ${daysUntil(s.date)} dias`}{s.group && s.group !== "Calendário comercial" ? ` · ${s.kind === "cliente" ? "do cliente" : "do nicho"}` : ""}</p></div>
         <button onClick={onAdd} className="shrink-0 rounded-control bg-primary/15 px-2 py-1 text-xs font-semibold text-[#c9c7ff] hover:bg-primary/25">+ Adicionar</button>
       </div>
       <p className="mt-1 text-xs text-muted-foreground">{s.tip}</p>

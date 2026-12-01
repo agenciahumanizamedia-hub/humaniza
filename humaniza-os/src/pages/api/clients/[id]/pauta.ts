@@ -13,7 +13,7 @@ import { handle, json } from "../../../../server/http";
 import { readJson, str, historyLine } from "../../../../server/util";
 import { logActivity } from "../../../../server/activity";
 import { askClaude, askClaudeWeb, aiSettings, plain, MODEL } from "../../../../server/ai";
-import { commercialCalendar, segmentTags } from "../../../../server/commercial-dates";
+import { commercialCalendar, segmentTags, nicheSuggestions, NICHES } from "../../../../server/commercial-dates";
 import {
   PAUTA_TYPES, CHECKLIST, loadPauta, savePauta, allPautaIdeas, tooSimilar, contentRef, ideaRef, toHtml, projectForMonth, monthName,
   type Idea, type PautaType, type Trend,
@@ -43,7 +43,8 @@ async function context(clientId: string, mes: string) {
 }
 
 function segmentOf(client: any) {
-  return [client.serviceType, client.serviceCustom, client.brand?.notes, client.notes].filter(Boolean).join(" · ");
+  const niche = NICHES.filter((n) => (client.niche ?? []).includes(n.id)).map((n) => n.label);
+  return [...niche, client.nicheDetails, client.serviceType, client.serviceCustom, client.brand?.notes, client.notes].filter(Boolean).join(" · ");
 }
 
 export const GET: APIRoute = handle(async (_req, { params, url }) => {
@@ -53,7 +54,10 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
   const mes = monthOf(url.searchParams.get("mes"));
   const [{ data }, ctx, ai] = await Promise.all([loadPauta(client._id, mes), context(client._id, mes), aiSettings()]);
   const tags = segmentTags(segmentOf(client) + " " + client.name);
-  const commercial = commercialCalendar(`${mes}-01`, 1).filter((s) => s.date.startsWith(mes) && s.tags.some((t) => tags.includes(t)));
+  const commercial = [
+    ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? []),
+    ...commercialCalendar(`${mes}-01`, 1).filter((s) => s.tags.some((t) => tags.includes(t))),
+  ].filter((s) => s.date.startsWith(mes));
   const history = ctx.contents.filter((c) => !c.trashedAt).length;
   return json({
     mes,
@@ -202,6 +206,7 @@ Entre 5 e 8 tendências, cada uma com pelo menos uma fonte.`;
     captacao: ctx.capture.length ? ctx.capture : "Data de captação ainda não marcada.",
     datas_do_mes: [
       ...ctx.planned.map((p) => ({ data: p.date, titulo: p.title, tipo: p.kind })),
+      ...nicheSuggestions(`${mes}-01`, 1, client.niche ?? [], client.clientDates ?? []).filter((s) => s.date.startsWith(mes)).map((s) => ({ data: s.date, titulo: s.title, dica: s.tip, tipo: s.kind === "momento" ? "momento do nicho" : s.kind === "cliente" ? "data do cliente" : "data do nicho" })),
       ...commercialCalendar(`${mes}-01`, 1).filter((s) => s.date.startsWith(mes) && s.tags.some((t) => tags.includes(t))).map((s) => ({ data: s.date, titulo: s.title, dica: s.tip })),
     ],
     datas_ja_ocupadas: mineContents.filter((c) => !c.trashedAt && String(c.postDate ?? "").startsWith(mes)).map((c) => c.postDate),

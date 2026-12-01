@@ -1,6 +1,6 @@
 // Calendário comercial brasileiro: datas fixas, móveis (Carnaval, Páscoa, Dia das Mães/Pais,
 // Black Friday…) e datas de profissões, para sugerir campanhas a cada cliente.
-type Suggestion = { date: string; title: string; kind: "data" | "campanha"; tags: string[]; tip: string };
+export type Suggestion = { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string };
 
 function easter(y: number) {
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25);
@@ -45,7 +45,7 @@ export function commercialCalendar(fromIso: string, months = 4): Suggestion[] {
     out.push({ date: iso(add(e, -2)), title: "Sexta-feira Santa", kind: "data", tags: ["geral"], tip: "Avisar horário de funcionamento." });
     out.push({ date: iso(e), title: "Páscoa", kind: "campanha", tags: ["varejo", "gastronomia", "geral"], tip: "Divulgar 3 semanas antes; encomendas e kits." });
     out.push({ date: iso(nthWeekday(y, 5, 0, 2)), title: "Dia das Mães", kind: "campanha", tags: ["geral", "varejo", "beleza", "joias", "saude"], tip: "Segunda maior data do varejo: começar 3 semanas antes, com tráfego pago." });
-    out.push({ date: iso(nthWeekday(y, 8, 0, 2)), title: "Dia dos Pais", kind: "campanha", tags: ["geral", "varejo", "joias"], tip: "Começar 2 a 3 semanas antes; presentes e experiências." });
+    out.push({ date: iso(nthWeekday(y, 8, 0, 2)), title: "Dia dos Pais", kind: "campanha", tags: ["geral", "varejo", "joias", "automotivo"], tip: "Começar 2 a 3 semanas antes; presentes e experiências." });
     const bf = add(nthWeekday(y, 11, 4, 4), 1);
     out.push({ date: iso(bf), title: "Black Friday", kind: "campanha", tags: ["geral", "varejo", "joias", "beleza"], tip: "Aquecimento 2 semanas antes, lista VIP e verba extra em anúncios." });
     out.push({ date: iso(add(bf, 3)), title: "Cyber Monday", kind: "campanha", tags: ["varejo"], tip: "Última chamada das ofertas online." });
@@ -65,4 +65,150 @@ export function segmentTags(text: string): string[] {
   if (/beleza|est[eé]tica|sal[aã]o|cabelo|make/.test(t)) tags.push("beleza");
   if (/restaurante|caf[eé]|doce|bolo|gastr|aliment/.test(t)) tags.push("gastronomia");
   return tags;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Nichos: datas e "momentos" que importam para cada tipo de negócio (além das datas comerciais).
+// Um momento é um tema da temporada (ex.: casamentos, formaturas) e vira uma sugestão no início
+// do período. O nicho de cada cliente é escolhido pela equipe na aba Datas e campanhas.
+type NicheDate = [string, string, string]; // MM-DD, título, dica
+type NicheMoment = [string, string, string]; // MM-DD de início, título, dica
+export type Niche = { id: string; label: string; tags: string[]; dates: NicheDate[]; moments: NicheMoment[] };
+
+export const NICHES: Niche[] = [
+  { id: "joias", label: "Joias, alianças e semijoias", tags: ["joias", "varejo"],
+    dates: [
+      ["04-13", "Dia do Beijo", "Casais e alianças: conteúdo leve, ótimo para Reels."],
+      ["07-20", "Dia do Amigo", "Peças para presentear amigas; pulseiras e colares combinando."],
+      ["07-26", "Dia dos Avós", "Joias com significado entre gerações; histórias de família."],
+    ],
+    moments: [
+      ["01-10", "Pedidos de noivado de fim de ano", "Mostrar quem ficou noivo nas festas: depoimentos e anéis de noivado."],
+      ["05-01", "Maio, mês das noivas", "Alianças, joias da noiva e da madrinha; bastidores de prova e gravação."],
+      ["05-20", "Esquenta do Dia dos Namorados", "Começar 3 semanas antes: alianças de namoro, presentes e pedidos."],
+      ["09-01", "Temporada de casamentos", "Setembro a dezembro: alianças, joias para noivas, madrinhas e convidadas."],
+      ["10-15", "Formaturas", "Anéis de formatura e presentes de conclusão; parcerias com comissões."],
+      ["11-10", "Presentes de Natal", "Guia de presentes por faixa de preço e embalagem especial."],
+    ] },
+  { id: "odontologia", label: "Odontologia", tags: ["odontologia", "saude"],
+    dates: [
+      ["03-20", "Dia Mundial da Saúde Bucal", "Conteúdo educativo: escovação, fio dental e check-up."],
+      ["10-25", "Dia do Dentista", "Bastidores da equipe e homenagem aos dentistas."],
+    ],
+    moments: [
+      ["01-20", "Volta às aulas: check-up das crianças", "Avaliação antes do ano letivo; conteúdo para pais."],
+      ["09-15", "Sorriso para as festas de fim de ano", "Clareamento e estética com prazo para ficar pronto até dezembro."],
+      ["10-01", "Mês do sorriso", "Antes e depois (com autorização) e histórias de pacientes."],
+    ] },
+  { id: "automotivo", label: "Automotivo (carros, motos, oficinas)", tags: ["automotivo", "varejo"],
+    dates: [
+      ["07-25", "Dia do Motorista", "Homenagem a quem vive na estrada; dicas de direção segura."],
+      ["12-20", "Dia do Mecânico", "Bastidores da oficina e do time técnico."],
+    ],
+    moments: [
+      ["01-05", "IPVA e licenciamento", "Lembrar prazos e condições para quitar e trocar de carro."],
+      ["05-01", "Maio Amarelo", "Segurança no trânsito: conteúdo educativo, sem tom promocional."],
+      ["06-20", "Revisão antes das férias de julho", "Checklist de viagem: pneus, freios e óleo."],
+      ["11-20", "Revisão para viajar no fim de ano", "Checklist de estrada e condições de fim de ano."],
+    ] },
+  { id: "nutricao", label: "Nutrição", tags: ["nutricao", "saude"],
+    dates: [
+      ["08-31", "Dia do Nutricionista", "Rotina do consultório e mitos x verdades."],
+      ["10-16", "Dia Mundial da Alimentação", "Comida de verdade e acesso a uma boa alimentação."],
+    ],
+    moments: [
+      ["01-05", "Recomeço de ano", "Metas realistas e reeducação alimentar, sem promessas milagrosas."],
+      ["09-01", "Preparação para o verão", "Hábitos sustentáveis; evitar o discurso de dieta radical."],
+    ] },
+  { id: "saude", label: "Saúde, clínica e estética", tags: ["saude", "beleza"],
+    dates: [["04-07", "Dia Mundial da Saúde", "Prevenção e cuidado contínuo."]],
+    moments: [
+      ["01-02", "Janeiro Branco", "Saúde mental: conteúdo acolhedor, com indicação de ajuda profissional."],
+      ["10-01", "Outubro Rosa", "Prevenção do câncer de mama; tom informativo e respeitoso."],
+      ["11-01", "Novembro Azul", "Saúde do homem e prevenção."],
+    ] },
+  { id: "farmacia", label: "Farmácia e manipulação", tags: ["saude", "varejo"],
+    dates: [["01-20", "Dia do Farmacêutico", "Orientação farmacêutica e bastidores."]],
+    moments: [["04-01", "Campanha de vacinação contra a gripe", "Calendário e orientação (conferir datas oficiais do ano)."]] },
+  { id: "beleza", label: "Beleza (salão, maquiagem, cabelo)", tags: ["beleza", "varejo"],
+    dates: [["09-09", "Dia da Beleza", "Transformações e autoestima, com autorização das clientes."]],
+    moments: [
+      ["05-01", "Noivas e madrinhas", "Dia da noiva, testes de maquiagem e penteado."],
+      ["10-15", "Formaturas", "Pacotes de beleza para formandas e convidadas."],
+      ["11-20", "Agenda de fim de ano", "Abrir horários para festas e Réveillon com antecedência."],
+    ] },
+  { id: "gastronomia", label: "Gastronomia e alimentação", tags: ["gastronomia"],
+    dates: [
+      ["05-28", "Dia do Hambúrguer", "Ação do dia e combos."],
+      ["07-07", "Dia do Chocolate", "Sobremesas e edição especial."],
+      ["07-10", "Dia da Pizza", "Promoção do dia e bastidores do forno."],
+    ],
+    moments: [
+      ["06-01", "Festa Junina", "Cardápio e decoração temáticos."],
+      ["11-15", "Encomendas de Natal e Réveillon", "Abrir encomendas cedo, com data limite."],
+    ] },
+  { id: "moda", label: "Moda e acessórios", tags: ["varejo"],
+    dates: [],
+    moments: [
+      ["03-15", "Coleção outono-inverno", "Lançamento e looks da estação."],
+      ["09-15", "Coleção primavera-verão", "Lançamento e looks da estação."],
+      ["12-01", "Looks de fim de ano", "Natal e Réveillon; cores e combinações."],
+    ] },
+  { id: "imobiliario", label: "Imobiliário e construção", tags: ["varejo"],
+    dates: [["08-27", "Dia do Corretor de Imóveis", "Bastidores e histórias de clientes que realizaram o sonho."]],
+    moments: [["01-10", "Planejar a casa nova no ano novo", "Financiamento, reforma e planejamento."]] },
+  { id: "educacao", label: "Educação e cursos", tags: ["geral"],
+    dates: [["10-15", "Dia do Professor", "Homenagem ao time de professores."]],
+    moments: [
+      ["01-10", "Matrículas e volta às aulas", "Captação de alunos e calendário."],
+      ["10-20", "ENEM e vestibulares", "Dicas de estudo e reta final."],
+    ] },
+  { id: "pet", label: "Pet e veterinária", tags: ["saude", "varejo"],
+    dates: [
+      ["09-09", "Dia do Veterinário", "Bastidores da clínica e cuidados."],
+      ["10-04", "Dia dos Animais", "Fotos de clientes com seus pets (com autorização)."],
+    ],
+    moments: [["12-15", "Pets e fogos de fim de ano", "Como proteger os animais dos fogos."]] },
+  { id: "fitness", label: "Academia e esporte", tags: ["saude"],
+    dates: [["09-01", "Dia do Profissional de Educação Física", "Homenagem e bastidores do time."]],
+    moments: [
+      ["01-05", "Metas de ano novo", "Planos e desafios para começar o ano."],
+      ["09-01", "Preparação para o verão", "Desafios em grupo e resultados reais."],
+    ] },
+];
+
+export type ClientDate = { md: string; title: string; note?: string };
+
+/** Sugestões do nicho e das datas próprias do cliente que caem entre fromIso e os próximos meses. */
+export function nicheSuggestions(fromIso: string, months: number, nicheIds: string[], clientDates: ClientDate[] = []): Suggestion[] {
+  const from = new Date(fromIso + "T00:00:00Z");
+  const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, 1));
+  const out: Suggestion[] = [];
+  const chosen = NICHES.filter((n) => nicheIds.includes(n.id));
+  for (let y = from.getUTCFullYear(); y <= to.getUTCFullYear(); y++) {
+    for (const n of chosen) {
+      for (const [md, title, tip] of n.dates) out.push({ date: `${y}-${md}`, title, kind: "data", tags: n.tags, tip, group: n.label });
+      for (const [md, title, tip] of n.moments) out.push({ date: `${y}-${md}`, title, kind: "momento", tags: n.tags, tip, group: n.label });
+    }
+    for (const d of clientDates) if (/^\d{2}-\d{2}$/.test(d.md)) out.push({ date: `${y}-${d.md}`, title: d.title, kind: "cliente", tags: ["geral"], tip: d.note || "Data do cliente: não deixar passar.", group: "Datas do cliente" });
+  }
+  return out.filter((s) => s.date >= fromIso && new Date(s.date + "T00:00:00Z") < to).sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Nichos prováveis pelo nome/anotações do cliente (só para pré-selecionar na pergunta). */
+export function guessNiches(text: string): string[] {
+  const t = (text || "").toLowerCase();
+  const out: string[] = [];
+  if (/joia|j[oó]ia|alian[cç]|prata|ouro|semijoia|blessed/.test(t)) out.push("joias");
+  if (/odonto|dent|sorriso/.test(t)) out.push("odontologia");
+  if (/motor|auto|carro|ve[ií]culo|oficina/.test(t)) out.push("automotivo");
+  if (/nutri/.test(t)) out.push("nutricao");
+  if (/farm/.test(t)) out.push("farmacia");
+  if (/est[eé]tica|cl[ií]nica|m[eé]dic/.test(t)) out.push("saude");
+  if (/beleza|sal[aã]o|cabelo|make/.test(t)) out.push("beleza");
+  if (/restaurante|caf[eé]|doce|bolo|gastr|aliment|gourmet/.test(t)) out.push("gastronomia");
+  if (/moda|roupa|boutique/.test(t)) out.push("moda");
+  if (/esquadria|im[oó]v|constru/.test(t)) out.push("imobiliario");
+  if (/curso|escola|instituto|educa/.test(t)) out.push("educacao");
+  return out;
 }
