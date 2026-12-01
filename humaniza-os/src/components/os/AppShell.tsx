@@ -177,9 +177,12 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
   const seesDemands = can(me, "demandas");
   const projects = useLoad(() => (seesProjects ? api.projects() : Promise.resolve([])), []);
   const demands = useLoad(() => (seesDemands ? api.demands() : Promise.resolve([])), []);
-  const pending = (projects.data ?? []).filter((p) => [p.strategicStatus, p.productionStatus, p.calendarStatus].some((s) => s === "Liberado ao cliente" || s === "Aguardando aprovação"));
-  const adjusts = (projects.data ?? []).filter((p) => p.adjustments > 0 || [p.strategicStatus, p.productionStatus, p.calendarStatus].includes("Ajustes solicitados"));
-  const myDemands = (demands.data ?? []).filter((d) => d.column !== "Concluído" && (me.role === "admin" || d.assignees.includes(me.email)));
+  // Pendências só de clientes ativos: finalizados/pausados não entram na contagem.
+  const inactive = new Set((clients.data ?? []).filter((c) => (c.status || "Ativo") !== "Ativo").map((c) => c._id));
+  const activeProjects = (projects.data ?? []).filter((p) => !inactive.has(p.clientId));
+  const pending = activeProjects.filter((p) => [p.strategicStatus, p.productionStatus, p.calendarStatus].some((s) => s === "Liberado ao cliente" || s === "Aguardando aprovação"));
+  const adjusts = activeProjects.filter((p) => p.adjustments > 0 || [p.strategicStatus, p.productionStatus, p.calendarStatus].includes("Ajustes solicitados"));
+  const myDemands = (demands.data ?? []).filter((d) => d.column !== "Concluído" && !(d.clientId && inactive.has(d.clientId)) && (me.role === "admin" || d.assignees.includes(me.email)));
   const today = new Date().toISOString().slice(0, 10);
   const byId = new Map((clients.data ?? []).map((c) => [c._id, c]));
   return (
