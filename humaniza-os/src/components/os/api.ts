@@ -147,6 +147,7 @@ export const api = {
   project: (id: string) => call<ProjectDetail>(`/api/projects/${id}`),
   createProject: (data: { clientId: string; period: string; periodSort?: string; copyFrom?: string }) => call<{ _id: string }>("/api/projects", send("POST", data)),
   updateProject: (id: string, data: Record<string, unknown>) => call<{ ok: true }>(`/api/projects/${id}`, send("PATCH", data)),
+  moveProject: (id: string, clientId: string) => call<{ ok: true; contents: number; clientId: string }>(`/api/projects/${id}/mover`, send("POST", { clientId })),
   trashProject: (id: string) => call<{ ok: true }>(`/api/projects/${id}`, send("DELETE")),
   decide: (id: string, data: { decision: "approve" | "adjust" | "order"; note?: string; stage?: string; contentId?: string }) =>
     call<{ ok: true }>(`/api/projects/${id}/acao`, send("POST", data)),

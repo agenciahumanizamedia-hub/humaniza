@@ -107,6 +107,7 @@ export function ProjectPage({ me, id, go }: { me: Me; id: string; go: (p: string
           </div>
           <div className="no-print flex flex-wrap gap-2">
             <Button variant="ghost" small onClick={() => window.print()}>Imprimir / PDF</Button>
+            {staff && <MoveProject project={p} fromName={c.name} onMoved={(clientId, n) => { say(`Projeto movido com ${n} conteúdos.`); go(`cliente/${clientId}`); }} />}
             {me.role === "admin" && <Button variant="danger" small onClick={async () => {
               if (!confirmText(`Mandar o projeto ${p.period} para a lixeira?`)) return;
               await api.trashProject(p._id); go(`cliente/${c._id}`);
@@ -522,5 +523,42 @@ function HookHelper({ contentId, onUse }: { contentId: string; onUse: (field: st
         </div>
       )}
     </div>
+  );
+}
+
+function MoveProject({ project, fromName, onMoved }: { project: Project; fromName: string; onMoved: (clientId: string, n: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [to, setTo] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const clients = useLoad(() => (open ? api.clients() : Promise.resolve([] as any[])), [open]);
+  const list = ((clients.data ?? []) as any[]).filter((x) => x._id !== project.clientId).sort((a, b) => a.name.localeCompare(b.name));
+  const target = list.find((x) => x._id === to);
+  return (
+    <>
+      <Button variant="ghost" small onClick={() => setOpen(true)}>Mover para outro cliente</Button>
+      {open && (
+        <Modal title={`Mover o projeto ${project.period}`} onClose={() => setOpen(false)}>
+          <p className="text-sm text-muted-foreground">O projeto sai de <b className="text-foreground">{fromName}</b> e vai inteiro para o cliente escolhido: planejamento, roteiros, artes, calendário, aprovações e histórico. Nada é copiado nem apagado.</p>
+          <label className="mt-4 grid gap-1 text-sm">
+            <span className="font-semibold">Para qual cliente?</span>
+            <select value={to} onChange={(e) => setTo(e.target.value)} className="rounded-control border border-border bg-background px-3 py-2">
+              <option value="">Escolha o cliente…</option>
+              {list.map((x) => <option key={x._id} value={x._id}>{x.name}{x.status && x.status !== "Ativo" ? ` (${x.status})` : ""}</option>)}
+            </select>
+          </label>
+          {target && <p className="mt-3 rounded-control bg-amber-500/10 p-2 text-xs text-amber-200">Atenção: se o projeto já foi liberado, {fromName} deixa de ver e {target.name} passa a ver as etapas liberadas.</p>}
+          <ErrorText>{err}</ErrorText>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button disabled={!to || busy} onClick={async () => {
+              setBusy(true); setErr("");
+              try { const r = await api.moveProject(project._id, to); setOpen(false); onMoved(r.clientId, r.contents); }
+              catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+            }}>{busy ? "Movendo…" : target ? `Mover para ${target.name}` : "Mover"}</Button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
