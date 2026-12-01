@@ -77,7 +77,7 @@ export interface AiAnalysis {
 export interface PlannerItem { _id: string; date: string; endDate: string; kind: string; title: string; description: string; status: string; color: string; visibleToClient: boolean; budget?: string; channels?: string[]; internalNote?: string }
 export interface Suggestion { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string }
 export interface ClientDate { md: string; title: string; note?: string }
-export interface NicheProfile { niche: string[]; nicheDetails: string; clientDates: ClientDate[]; guess: string[]; options: { id: string; label: string }[] }
+export interface NicheProfile { niche: string[]; nicheSubs: string[]; nicheDetails: string; clientDates: ClientDate[]; guess: string[]; options: { id: string; label: string; subs: { id: string; label: string }[] }[] }
 export interface MetaStatus {
   connected: boolean; method?: string; accountName?: string; expiresAt?: string; savedAt?: string; scopes?: string[]; missingScopes?: string[];
   app?: { appId: string; hasSecret: boolean; configId: string }; redirectUri?: string; scopesNeeded?: string[];
@@ -183,7 +183,7 @@ export const api = {
   metaStatus: (withAssets = false) => call<MetaStatus>(`/api/admin/meta${withAssets ? "?contas=1" : ""}`),
   saveMetaToken: (token: string) => call<{ ok: true; name: string; expiresAt: string }>("/api/admin/meta", send("POST", { token })),
   planner: (clientId: string) => call<{ items: PlannerItem[]; suggestions: Suggestion[]; profile: NicheProfile | null }>(`/api/clients/${clientId}/datas`),
-  saveNiche: (clientId: string, data: { niche: string[]; nicheDetails: string; clientDates: ClientDate[] }) => call<{ ok: true }>(`/api/clients/${clientId}/datas`, send("PUT", data)),
+  saveNiche: (clientId: string, data: { niche: string[]; nicheSubs: string[]; nicheDetails: string; clientDates: ClientDate[] }) => call<{ ok: true }>(`/api/clients/${clientId}/datas`, send("PUT", data)),
   addPlanner: (clientId: string, data: Record<string, unknown>) => call<{ _id: string }>(`/api/clients/${clientId}/datas`, send("POST", data)),
   updatePlanner: (id: string, data: Record<string, unknown>) => call<{ ok: true }>(`/api/planner/${id}`, send("PATCH", data)),
   deletePlanner: (id: string) => call<{ ok: true }>(`/api/planner/${id}`, send("DELETE")),

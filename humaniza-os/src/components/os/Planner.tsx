@@ -120,12 +120,18 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
   const empty = profile.niche.length === 0;
   const [open, setOpen] = useState(empty);
   const [niche, setNiche] = useState<string[]>(empty ? profile.guess : profile.niche);
+  const [subs, setSubs] = useState<string[]>(profile.nicheSubs ?? []);
   const [details, setDetails] = useState(profile.nicheDetails);
   const [dates, setDates] = useState<ClientDate[]>(profile.clientDates);
   const [nd, setNd] = useState({ date: "", title: "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const label = (id: string) => profile.options.find((o) => o.id === id)?.label ?? id;
+  const label = (id: string) => {
+    const o = profile.options.find((x) => x.id === id);
+    const chosen = (o?.subs ?? []).filter((x) => (profile.nicheSubs ?? []).includes(x.id)).map((x) => x.label);
+    return (o?.label ?? id) + (chosen.length ? ` — ${chosen.join(", ")}` : "");
+  };
+  const toggleSub = (id: string) => setSubs(subs.includes(id) ? subs.filter((x) => x !== id) : [...subs, id]);
   const toggle = (id: string) => setNiche(niche.includes(id) ? niche.filter((x) => x !== id) : [...niche, id]);
   const addDate = () => {
     if (!nd.date || !nd.title) return;
@@ -134,7 +140,7 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
   };
   const save = async () => {
     setBusy(true); setErr("");
-    try { await api.saveNiche(client._id, { niche, nicheDetails: details, clientDates: dates }); setOpen(false); onSaved(); }
+    try { await api.saveNiche(client._id, { niche, nicheSubs: subs.filter((x) => niche.includes(x.split(":")[0])), nicheDetails: details, clientDates: dates }); setOpen(false); onSaved(); }
     catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
     setBusy(false);
   };
@@ -144,7 +150,10 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="eyebrow">Nicho do cliente</p>
-          <p className="mt-1 font-semibold">{profile.niche.map(label).join(" · ")}</p>
+          {profile.niche.map((id) => <p key={id} className="mt-1 font-semibold">{label(id)}</p>)}
+          {profile.niche.some((id) => (profile.options.find((o) => o.id === id)?.subs.length ?? 0) > 0 && !(profile.nicheSubs ?? []).some((x) => x.startsWith(id + ":"))) && (
+            <p className="mt-1 text-xs text-amber-300">Falta dizer “do quê” dentro do nicho. Clique em Editar.</p>
+          )}
           {profile.nicheDetails && <p className="text-xs text-muted-foreground">{profile.nicheDetails}</p>}
           {profile.clientDates.length > 0 && <p className="mt-1 text-xs text-muted-foreground">⭐ {profile.clientDates.map((d) => `${d.title} (${d.md.split("-").reverse().join("/")})`).join(" · ")}</p>}
         </div>
@@ -163,6 +172,20 @@ function NicheCard({ client, profile, onSaved }: { client: Client; profile: Nich
           <button key={o.id} onClick={() => toggle(o.id)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${niche.includes(o.id) ? "border-primary bg-primary/20 text-white" : "border-border text-muted-foreground hover:text-foreground"}`}>{niche.includes(o.id) ? "✓ " : ""}{o.label}</button>
         ))}
       </div>
+      {niche.map((id) => {
+        const o = profile.options.find((x) => x.id === id);
+        if (!o || o.subs.length === 0) return null;
+        return (
+          <div key={id} className="mt-3 rounded-control bg-secondary/60 p-2.5">
+            <p className="text-sm font-semibold">{o.label}: trabalha com o quê?</p>
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {o.subs.map((x) => (
+                <button key={x.id} onClick={() => toggleSub(x.id)} className={`rounded-full border px-2.5 py-1 text-xs font-semibold ${subs.includes(x.id) ? "border-primary bg-primary/20 text-white" : "border-border text-muted-foreground hover:text-foreground"}`}>{subs.includes(x.id) ? "✓ " : ""}{x.label}</button>
+              ))}
+            </div>
+          </div>
+        );
+      })}
       <div className="mt-3"><Field label="Detalhes (opcional)" value={details} onChange={setDetails} placeholder="Ex.: alianças de casamento, foco em noivas e formaturas" /></div>
       <div className="mt-3">
         <p className="text-sm font-semibold">⭐ Datas do cliente (todo ano)</p>

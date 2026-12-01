@@ -35,17 +35,18 @@ export const GET: APIRoute = handle(async (_req, { params }) => {
   if (!isClient) {
     const niche: string[] = Array.isArray(client.niche) ? client.niche : [];
     const clientDates: ClientDate[] = Array.isArray(client.clientDates) ? client.clientDates : [];
+    const nicheSubs: string[] = Array.isArray(client.nicheSubs) ? client.nicheSubs : [];
     const nicheTags = NICHES.filter((n) => niche.includes(n.id)).flatMap((n) => n.tags);
     const tags = [...segmentTags(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""} ${client.brand?.notes ?? ""} ${client.nicheDetails ?? ""}`), ...nicheTags];
     const taken = new Set(rows.map((r) => `${r.date}|${String(r.title).toLowerCase()}`));
     const commercial = commercialCalendar(today, 5).filter((s) => s.tags.some((t) => tags.includes(t))).map((s) => ({ ...s, group: "Calendário comercial" }));
-    suggestions = [...nicheSuggestions(today, 6, niche, clientDates), ...commercial]
+    suggestions = [...nicheSuggestions(today, 6, niche, clientDates, nicheSubs), ...commercial]
       .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`))
       .sort((a, b) => a.date.localeCompare(b.date));
     profile = {
-      niche, nicheDetails: client.nicheDetails ?? "", clientDates,
+      niche, nicheSubs, nicheDetails: client.nicheDetails ?? "", clientDates,
       guess: niche.length ? [] : guessNiches(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""}`),
-      options: NICHES.map((n) => ({ id: n.id, label: n.label })),
+      options: NICHES.map((n) => ({ id: n.id, label: n.label, subs: (n.subs ?? []).map((x) => ({ id: `${n.id}:${x.id}`, label: x.label })) })),
     };
   }
   return json({ items: rows.map((r) => plannerView(r, isClient)), suggestions, profile });
@@ -85,7 +86,9 @@ export const PUT: APIRoute = handle(async (request, { params }) => {
   const clientDates = Array.isArray(b.clientDates)
     ? b.clientDates.map((d: any) => ({ md: str(d?.md, 5), title: str(d?.title, 120), note: str(d?.note, 300) })).filter((d: any) => /^\d{2}-\d{2}$/.test(d.md) && d.title).slice(0, 30)
     : [];
-  await patch(COLLECTIONS.clients, client._id, { niche, nicheDetails: str(b.nicheDetails, 500), clientDates });
+  const validSubs = new Set(NICHES.flatMap((n) => (n.subs ?? []).map((x) => `${n.id}:${x.id}`)));
+  const nicheSubs = Array.isArray(b.nicheSubs) ? [...new Set(b.nicheSubs.map((x: any) => str(x, 60)).filter((x: string) => validSubs.has(x) && niche.includes(x.split(":")[0])))].slice(0, 15) : [];
+  await patch(COLLECTIONS.clients, client._id, { niche, nicheSubs, nicheDetails: str(b.nicheDetails, 500), clientDates });
   await logActivity(access, {
     action: "client.niche",
     description: `${access.name} atualizou o nicho e as datas próprias de ${client.name}.`,

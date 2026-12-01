@@ -73,7 +73,81 @@ export function segmentTags(text: string): string[] {
 // do período. O nicho de cada cliente é escolhido pela equipe na aba Datas e campanhas.
 type NicheDate = [string, string, string]; // MM-DD, título, dica
 type NicheMoment = [string, string, string]; // MM-DD de início, título, dica
-export type Niche = { id: string; label: string; tags: string[]; dates: NicheDate[]; moments: NicheMoment[] };
+export type Sub = { id: string; label: string; dates?: NicheDate[]; moments?: NicheMoment[] };
+export type Niche = { id: string; label: string; tags: string[]; dates: NicheDate[]; moments: NicheMoment[]; subs?: Sub[] };
+
+// Subnichos: "do quê?" dentro de cada nicho. Cada um pode trazer datas e momentos próprios.
+const SUBS: Record<string, Sub[]> = {
+  joias: [
+    { id: "ouro", label: "Venda de joias em ouro", moments: [["11-01", "Ouro como presente de valor", "Peças que duram gerações; certificado e garantia como argumento."]] },
+    { id: "prata", label: "Venda de joias em prata", moments: [["11-01", "Prata para presentear no fim de ano", "Presentes acessíveis; kits e combinações."]] },
+    { id: "semijoias", label: "Semijoias e bijuterias", moments: [["03-01", "Tendências da estação", "Lançamentos e combinações de peças."]] },
+    { id: "aliancas", label: "Alianças (namoro, noivado, casamento)", moments: [["02-01", "Pedidos de casamento do ano", "Planejamento do casamento: escolher e gravar as alianças."]] },
+    { id: "manutencao", label: "Manutenção e conserto de joias", moments: [
+      ["11-15", "Limpeza e polimento antes das festas", "Deixar as joias prontas para Natal e Réveillon; prazo de entrega."],
+      ["04-15", "Ajuste de alianças antes do casamento", "Redimensionar, polir e regravar antes da temporada de noivas."],
+    ] },
+    { id: "sob-medida", label: "Joias sob medida (ourivesaria)", moments: [["09-15", "Encomendas para o fim de ano", "Prazo de produção: encomendar até o meio de novembro."]] },
+  ],
+  automotivo: [
+    { id: "vendas", label: "Venda de carros e motos (concessionária, loja)", moments: [
+      ["10-01", "Modelos do ano que vem", "Lançamentos e condições de troca."],
+      ["11-25", "13º salário: hora de trocar de carro", "Entrada facilitada e avaliação do usado."],
+      ["12-10", "Feirão de fim de ano", "Estoque e condições especiais até o Réveillon."],
+    ] },
+    { id: "mecanica", label: "Mecânica, revisão e conserto", moments: [
+      ["10-01", "Época de chuvas: freios, pneus e palhetas", "Checklist de segurança para a chuva."],
+    ] },
+    { id: "eletrica", label: "Elétrica e baterias", moments: [
+      ["06-01", "Inverno: bateria e partida", "Frio derruba bateria fraca: teste gratuito."],
+      ["12-01", "Verão: ar-condicionado", "Revisão do ar antes das férias."],
+    ] },
+    { id: "estetica", label: "Estética automotiva (lavagem, polimento, película)", moments: [["12-01", "Carro brilhando para as festas", "Polimento e higienização antes de viajar."]] },
+    { id: "pecas", label: "Peças e acessórios", moments: [["11-20", "Black Friday de peças", "Kits de revisão e acessórios."]] },
+    { id: "funilaria", label: "Funilaria e pintura", moments: [["01-15", "Depois das férias: reparos", "Arranhões e amassados da viagem."]] },
+  ],
+  odontologia: [
+    { id: "geral", label: "Clínica geral" },
+    { id: "ortodontia", label: "Ortodontia (aparelhos, alinhadores)", moments: [["01-15", "Começar o tratamento no início do ano", "Alinhadores e aparelhos: planejamento do ano."]] },
+    { id: "implantes", label: "Implantes e prótese" },
+    { id: "estetica", label: "Estética e harmonização (lentes, clareamento)" },
+    { id: "infantil", label: "Odontopediatria", dates: [["10-12", "Dia das Crianças no consultório", "Ação lúdica com os pequenos pacientes."]] },
+  ],
+  saude: [
+    { id: "clinica", label: "Clínica médica" },
+    { id: "estetica", label: "Estética e harmonização" },
+    { id: "fisio", label: "Fisioterapia e reabilitação", dates: [["10-13", "Dia do Fisioterapeuta", "Bastidores e cuidados com o corpo."]] },
+    { id: "psico", label: "Psicologia e terapia", dates: [["08-27", "Dia do Psicólogo", "Desmistificar a terapia, com cuidado."]] },
+  ],
+  beleza: [
+    { id: "cabelo", label: "Cabelo" },
+    { id: "unhas", label: "Unhas" },
+    { id: "maquiagem", label: "Maquiagem" },
+    { id: "sobrancelha", label: "Sobrancelha e cílios" },
+    { id: "barbearia", label: "Barbearia", moments: [["08-01", "Mês dos Pais na barbearia", "Combo pai e filho e vale-presente."]] },
+  ],
+  gastronomia: [
+    { id: "restaurante", label: "Restaurante" },
+    { id: "lanchonete", label: "Hamburgueria e lanchonete" },
+    { id: "doces", label: "Doces, bolos e confeitaria", moments: [["03-15", "Encomendas de Páscoa", "Ovos e kits: abrir encomendas cedo."]] },
+    { id: "cafeteria", label: "Cafeteria", dates: [["05-24", "Dia Nacional do Café", "Bastidores do preparo e degustação."]] },
+    { id: "delivery", label: "Delivery e congelados" },
+  ],
+  moda: [
+    { id: "feminina", label: "Moda feminina" },
+    { id: "masculina", label: "Moda masculina" },
+    { id: "infantil", label: "Moda infantil" },
+    { id: "praia", label: "Moda praia", moments: [["09-01", "Lançamento verão", "Coleção praia antes do calor."]] },
+    { id: "calcados", label: "Calçados e bolsas" },
+  ],
+  imobiliario: [
+    { id: "vendas", label: "Venda e locação de imóveis" },
+    { id: "construcao", label: "Construção e reforma" },
+    { id: "esquadrias", label: "Esquadrias, vidros e acabamento" },
+    { id: "moveis", label: "Móveis planejados e decoração" },
+  ],
+};
+
 
 export const NICHES: Niche[] = [
   { id: "joias", label: "Joias, alianças e semijoias", tags: ["joias", "varejo"],
@@ -177,10 +251,12 @@ export const NICHES: Niche[] = [
     ] },
 ];
 
+for (const n of NICHES) n.subs = SUBS[n.id] ?? [];
+
 export type ClientDate = { md: string; title: string; note?: string };
 
 /** Sugestões do nicho e das datas próprias do cliente que caem entre fromIso e os próximos meses. */
-export function nicheSuggestions(fromIso: string, months: number, nicheIds: string[], clientDates: ClientDate[] = []): Suggestion[] {
+export function nicheSuggestions(fromIso: string, months: number, nicheIds: string[], clientDates: ClientDate[] = [], subIds: string[] = []): Suggestion[] {
   const from = new Date(fromIso + "T00:00:00Z");
   const to = new Date(Date.UTC(from.getUTCFullYear(), from.getUTCMonth() + months, 1));
   const out: Suggestion[] = [];
@@ -189,6 +265,10 @@ export function nicheSuggestions(fromIso: string, months: number, nicheIds: stri
     for (const n of chosen) {
       for (const [md, title, tip] of n.dates) out.push({ date: `${y}-${md}`, title, kind: "data", tags: n.tags, tip, group: n.label });
       for (const [md, title, tip] of n.moments) out.push({ date: `${y}-${md}`, title, kind: "momento", tags: n.tags, tip, group: n.label });
+      for (const sub of (n.subs ?? []).filter((x) => subIds.includes(`${n.id}:${x.id}`))) {
+        for (const [md, title, tip] of sub.dates ?? []) out.push({ date: `${y}-${md}`, title, kind: "data", tags: n.tags, tip, group: sub.label });
+        for (const [md, title, tip] of sub.moments ?? []) out.push({ date: `${y}-${md}`, title, kind: "momento", tags: n.tags, tip, group: sub.label });
+      }
     }
     for (const d of clientDates) if (/^\d{2}-\d{2}$/.test(d.md)) out.push({ date: `${y}-${d.md}`, title: d.title, kind: "cliente", tags: ["geral"], tip: d.note || "Data do cliente: não deixar passar.", group: "Datas do cliente" });
   }
@@ -211,4 +291,12 @@ export function guessNiches(text: string): string[] {
   if (/esquadria|im[oó]v|constru/.test(t)) out.push("imobiliario");
   if (/curso|escola|instituto|educa/.test(t)) out.push("educacao");
   return out;
+}
+
+/** Rótulo legível do nicho + subnichos (ex.: "Automotivo — Mecânica, Elétrica"). */
+export function nicheLabel(nicheIds: string[], subIds: string[] = []): string[] {
+  return NICHES.filter((n) => nicheIds.includes(n.id)).map((n) => {
+    const subs = (n.subs ?? []).filter((x) => subIds.includes(`${n.id}:${x.id}`)).map((x) => x.label);
+    return subs.length ? `${n.label} — ${subs.join(", ")}` : n.label;
+  });
 }
