@@ -650,6 +650,7 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
   const integ = client.integrations ?? {};
   const [ig, setIg] = useState(integ.igUserId ?? "");
   const [ad, setAd] = useState(integ.adAccountId ?? "");
+  const [adFilter, setAdFilter] = useState(integ.adFilter ?? "");
   const [syncMsg, setSyncMsg] = useState("");
   const load = () => api.metaStatus(true).then((s) => { setStatus(s); setApp((a) => ({ ...a, appId: s.app?.appId ?? "", configId: s.app?.configId ?? "" })); }).catch((e) => setErr(e.message));
   useEffect(() => { load(); }, []);
@@ -699,6 +700,12 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
             <div className="mt-2 grid gap-3 sm:grid-cols-2">
               <Select label="Instagram profissional" value={ig} onChange={setIg} options={[{ value: "", label: "Nenhum" }, ...igOpt.map((o) => ({ value: o.igUserId, label: `@${o.username} — Página ${o.pageName}` }))]} />
               <Select label="Conta de anúncios" value={ad} onChange={setAd} options={[{ value: "", label: "Nenhuma" }, ...adOpt.map((o) => ({ value: o.id, label: `${o.name}${o.active ? "" : " (inativa)"}` }))]} />
+              {ad && (
+                <div className="sm:col-span-2">
+                  <Field label="Conta usada por mais de uma marca? Separar pelo nome do conjunto (opcional)" value={adFilter} onChange={setAdFilter} placeholder="Ex.: BLESSED" />
+                  <p className="mt-1 text-xs text-muted-foreground">Se a conta de anúncios roda campanhas de várias marcas, escreva a palavra que aparece no nome dos conjuntos desta marca (ex.: HM_EPD_LEADS_WPP_<b>BLESSED</b>_INTERESSES → <b>BLESSED</b>). O sistema mostra só esses conjuntos. Vazio = a conta inteira. Para mais de uma palavra, separe por vírgula.</p>
+                </div>
+              )}
               {(status.assets?.errors ?? []).map((e, i) => <p key={i} className="text-xs text-amber-300 sm:col-span-2">{e}</p>)}
               {igOpt.length === 0 && adOpt.length === 0 && <p className="text-xs text-muted-foreground sm:col-span-2">A autorização não enxerga nenhuma conta. Refaça o passo 2 marcando os ativos da {client.name}, ou atribua-os ao usuário do sistema no Business Manager.</p>}
             </div>
@@ -721,7 +728,7 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
           <Button disabled={busy || !status?.connected} onClick={() => run(async () => {
             const igSel = igOpt.find((o) => o.igUserId === ig);
             const adSel = adOpt.find((o) => o.id === ad);
-            await api.saveIntegrations(client._id, { igUserId: ig, igUsername: igSel ? `@${igSel.username}` : "", pageId: igSel?.pageId ?? "", adAccountId: ad, adAccountName: adSel?.name ?? "" });
+            await api.saveIntegrations(client._id, { igUserId: ig, igUsername: igSel ? `@${igSel.username}` : "", pageId: igSel?.pageId ?? "", adAccountId: ad, adAccountName: adSel?.name ?? "", adFilter: ad ? adFilter.trim() : "" });
             setSyncMsg("Contas salvas. Buscando os dados no Meta…");
             await api.syncNow(client._id, true);
             setSyncMsg("Primeira sincronização concluída.");

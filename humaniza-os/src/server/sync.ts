@@ -3,13 +3,13 @@
 // "Sincronizar agora". Grava dados por dia/publicação/campanha; as telas só leem o banco. Se o Meta
 // falhar, os dados anteriores continuam valendo e o estado da conexão mostra a pendência.
 import { COLLECTIONS, find, findAll, create, replace, getOne, type Row } from "./db";
-import { readMetrics, writeMetrics, type MetricRow } from "./metrics-store";
+import { readMetrics, writeMetrics, clearAds, type MetricRow } from "./metrics-store";
 import { MetaError, igDay, igProfile, igMediaList, igMediaInsights, adsDaily, getMetaSettings } from "./meta";
 
 export const todayBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
 export const addDays = (d: string, n: number) => new Date(Date.parse(d + "T12:00:00Z") + n * 86400e3).toISOString().slice(0, 10);
 
-export type ConnState = { state: "ok" | "pendente" | "erro" | "aguardando"; lastSuccess: string; lastAttempt: string; message: string; backfilledTo?: string };
+export type ConnState = { state: "ok" | "pendente" | "erro" | "aguardando"; lastSuccess: string; lastAttempt: string; message: string; backfilledTo?: string; sig?: string };
 export async function getSyncState(clientId: string): Promise<{ row: Row | null; ig: ConnState; ads: ConnState }> {
   const row = (await find(COLLECTIONS.settings, { key: `sync:${clientId}` }, { limit: 1 }))[0] ?? null;
   const blank: ConnState = { state: "aguardando", lastSuccess: "", lastAttempt: "", message: "" };
@@ -95,13 +95,17 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
   // ---------- Anúncios ----------
   if (integ.adAccountId) {
     try {
-      const since = ads.lastSuccess && !opts.full ? addDays(today, -7) : addDays(today, -90);
-      const daily = await adsDaily(integ.adAccountId, since, today);
+      // Se mudou a conta ou o filtro de conjuntos, refaz do zero (senão misturaria números antigos).
+      const sig = `${integ.adAccountId}|${(integ.adFilter ?? "").trim().toUpperCase()}`;
+      const changed = (ads.sig ?? `${integ.adAccountId}|`) !== sig;
+      if (changed) await clearAds(clientId);
+      const since = ads.lastSuccess && !opts.full && !changed ? addDays(today, -7) : addDays(today, -90);
+      const daily = await adsDaily(integ.adAccountId, since, today, integ.adFilter ?? "");
       const rows: MetricRow[] = daily.map((r) => ({
         clientId, source: "ads_day", key: `${r.date}:${r.campaignId}`, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: new Date().toISOString(),
       }));
       await writeMetrics(clientId, rows);
-      ads = { state: "ok", lastSuccess: new Date().toISOString(), lastAttempt: new Date().toISOString(), message: "" };
+      ads = { state: "ok", lastSuccess: new Date().toISOString(), lastAttempt: new Date().toISOString(), message: "", sig };
       report.adsRows = rows.length;
     } catch (e) {
       ads = failState(ads, e);

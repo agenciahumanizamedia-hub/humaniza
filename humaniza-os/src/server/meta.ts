@@ -219,11 +219,16 @@ export async function igMediaInsights(m: any) {
 
 const CONVERSATION = "onsite_conversion.messaging_conversation_started_7d";
 
-/** Anúncios por campanha e por dia, no intervalo [since, until] (datas AAAA-MM-DD). */
-export async function adsDaily(adAccountId: string, since: string, until: string) {
+const norm = (t: string) => (t || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+/** Anúncios por dia, no intervalo [since, until] (datas AAAA-MM-DD).
+ *  Sem filtro: uma linha por campanha. Com filtro (ex.: "BLESSED"): uma linha por conjunto de anúncios
+ *  cujo nome (ou o da campanha) contém o texto — para conta compartilhada por várias marcas. */
+export async function adsDaily(adAccountId: string, since: string, until: string, filter = "") {
   const act = adAccountId.startsWith("act_") ? adAccountId : `act_${adAccountId}`;
-  const base = "campaign_id,campaign_name,objective,spend,impressions,reach,clicks,inline_link_clicks,actions,cost_per_action_type,account_currency";
-  const params = { level: "campaign", time_increment: "1", time_range: JSON.stringify({ since, until }), limit: "500" };
+  const byAdset = !!filter.trim();
+  const base = `campaign_id,campaign_name,${byAdset ? "adset_id,adset_name," : ""}objective,spend,impressions,reach,clicks,inline_link_clicks,actions,cost_per_action_type,account_currency`;
+  const params = { level: byAdset ? "adset" : "campaign", time_increment: "1", time_range: JSON.stringify({ since, until }), limit: "500" };
   let rows: any[] = [];
   let withResults = true;
   let page = await graph<any>(`/${act}/insights`, { ...params, fields: `${base},results,cost_per_result` }).catch(async (e) => {
@@ -236,6 +241,10 @@ export async function adsDaily(adAccountId: string, since: string, until: string
     if (!page.paging?.next) break;
     page = await graph<any>(page.paging.next);
   }
+  if (byAdset) {
+    const words = filter.split(/[,;]/).map(norm).map((w) => w.trim()).filter(Boolean);
+    rows = rows.filter((r) => words.some((w) => norm(r.adset_name).includes(w) || norm(r.campaign_name).includes(w)));
+  }
   return rows.map((r) => {
     const actions: Record<string, number> = {};
     for (const a of r.actions ?? []) actions[a.action_type] = Number(a.value);
@@ -243,8 +252,8 @@ export async function adsDaily(adAccountId: string, since: string, until: string
     const resultValue = res?.values?.[0]?.value ?? res?.value;
     return {
       date: r.date_start,
-      campaignId: r.campaign_id,
-      campaign: r.campaign_name,
+      campaignId: byAdset ? r.adset_id : r.campaign_id,
+      campaign: byAdset ? r.adset_name : r.campaign_name,
       objective: r.objective ?? "",
       currency: r.account_currency ?? "BRL",
       spend: Number(r.spend ?? 0),

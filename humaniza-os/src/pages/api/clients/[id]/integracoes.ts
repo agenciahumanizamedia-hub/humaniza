@@ -16,6 +16,7 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
     pageId: str(b.pageId, 40).replace(/\D/g, ""),
     adAccountId: str(b.adAccountId, 40).replace(/[^\d_act]/g, ""),
     adAccountName: str(b.adAccountName, 120),
+    adFilter: str(b.adFilter, 120),
   };
   await patch(COLLECTIONS.clients, client._id, { integrations });
   await logActivity(access, {

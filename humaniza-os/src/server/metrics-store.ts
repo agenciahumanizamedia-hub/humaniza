@@ -98,3 +98,10 @@ export async function compactClient(clientId: string): Promise<{ legacy: number;
   }
   return { legacy: legacy.length, buckets: buckets.length };
 }
+
+/** Apaga os números de anúncios guardados de um cliente (ao trocar a conta ou o filtro de conjuntos). */
+export async function clearAds(clientId: string): Promise<void> {
+  const rows = await findAll(COLLECTIONS.metrics, { clientId });
+  const ids = rows.filter((r) => (isBucket(r) && r.part === "ads") || (!isBucket(r) && r.source === "ads_day")).map((r) => r._id);
+  if (ids.length) await removeMany(COLLECTIONS.metrics, ids);
+}
