@@ -566,6 +566,7 @@ function MyPasswordButton() {
   const [open, setOpen] = useState(false);
   const [pw, setPw] = useState("");
   const [pw2, setPw2] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [state, setState] = useState<"idle" | "busy" | "ok" | "error">("idle");
   const [msg, setMsg] = useState("");
   async function save(e: React.FormEvent) {
@@ -593,8 +594,9 @@ function MyPasswordButton() {
       {open && (
         <Modal title="Trocar minha senha" onClose={() => setOpen(false)}>
           <form onSubmit={save} className="grid gap-3">
-            <Field label="Nova senha (mínimo 8 caracteres)" type="password" value={pw} onChange={setPw} required />
-            <Field label="Repita a nova senha" type="password" value={pw2} onChange={setPw2} required />
+            <Field label="Nova senha (mínimo 8 caracteres)" type={showPw ? "text" : "password"} value={pw} onChange={setPw} required />
+            <Field label="Repita a nova senha" type={showPw ? "text" : "password"} value={pw2} onChange={setPw2} required />
+            <label className="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} /> Mostrar senha</label>
             {msg && <p className={`text-sm ${state === "error" ? "text-destructive" : "text-green-400"}`}>{msg}</p>}
             <div className="flex gap-2">
               <Button type="submit" disabled={state === "busy"}>{state === "busy" ? "Salvando…" : "Salvar nova senha"}</Button>

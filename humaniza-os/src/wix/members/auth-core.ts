@@ -63,16 +63,16 @@ export function failure(error: string, errorCode?: string): LoginResult {
 }
 
 /** A SUCCESS without a session token — the exchange can't run; surfaced as a FAILURE with this text. */
-export const NO_SESSION_ERROR = "Wix did not return a member session.";
+export const NO_SESSION_ERROR = "O Wix não devolveu a sessão de acesso. Tente entrar de novo.";
 
 // The built-in auth routes' request-level error codes (body `{ error }`), in the words a form can show.
 const AUTH_ROUTE_ERRORS: Record<string, string> = {
-  ALREADY_LOGGED_IN: "You are already signed in.",
-  AUTH_SERVICE_ERROR: "Wix could not process the sign-in right now. Try again.",
-  VERIFICATION_FAILED: "That code did not match. Check the email and try again.",
-  VERIFICATION_STATE_EXPIRED: "The verification code expired. Sign in again to get a new one.",
-  INVALID_REQUEST: "The form sent something Wix did not accept.",
-  FORBIDDEN: "This request was refused.",
+  ALREADY_LOGGED_IN: "Já havia uma sessão aberta neste navegador.",
+  AUTH_SERVICE_ERROR: "Não foi possível entrar agora. Tente de novo em instantes.",
+  VERIFICATION_FAILED: "O código não confere. Confira o e-mail e tente de novo.",
+  VERIFICATION_STATE_EXPIRED: "O código expirou. Entre de novo para receber outro.",
+  INVALID_REQUEST: "Algum dado do formulário não foi aceito. Confira e tente de novo.",
+  FORBIDDEN: "O acesso foi recusado.",
 };
 
 /**
@@ -92,12 +92,12 @@ export function fromAuthRoute(status: number, body: RawAuth | null): LoginResult
       return { state: loginState };
     case "SILENT_CAPTCHA_REQUIRED":
     case "USER_CAPTCHA_REQUIRED":
-      return failure("This site requires a CAPTCHA to sign up; the form has no CAPTCHA widget yet.", "captchaRequired");
+      return failure("Este cadastro exige verificação de segurança (CAPTCHA).", "captchaRequired");
     case "FAILURE":
-      return failure(body?.error ?? FAILURE_TEXT[body?.errorCode ?? ""] ?? "Could not sign in.", body?.errorCode ?? "unknown");
+      return failure(body?.error ?? FAILURE_TEXT[body?.errorCode ?? ""] ?? "Não foi possível entrar.", body?.errorCode ?? "unknown");
     default: {
       // No route at all: the project's @wix/astro predates the built-in credential routes (2.75).
-      if (status === 404 || status === 405) return failure("This site's @wix/astro has no /api/auth credential routes; update it to 2.75 or later.", "authRoutesMissing");
+      if (status === 404 || status === 405) return failure("O login do site está desatualizado. Avise a Humaniza.", "authRoutesMissing");
       const code: string | undefined = body?.error;
       return failure(AUTH_ROUTE_ERRORS[code ?? ""] ?? `Sign-in request failed (${status}).`, code);
     }
@@ -106,13 +106,13 @@ export function fromAuthRoute(status: number, body: RawAuth | null): LoginResult
 
 /** Default wording per errorCode when the route sends none (the SDK sends none either). */
 const FAILURE_TEXT: Record<string, string> = {
-  invalidCredentials: "Wrong email or password.",
-  invalidEmail: "That email is not valid here.",
-  invalidPassword: "Wrong password.",
-  emailAlreadyExists: "An account with this email already exists. Sign in instead.",
-  resetPassword: "You need to reset your password before signing in.",
-  missingCaptchaToken: "This site requires a CAPTCHA to sign up.",
-  invalidCaptchaToken: "The CAPTCHA check failed. Try again.",
+  invalidCredentials: "E-mail ou senha incorretos.",
+  invalidEmail: "Esse e-mail não é válido aqui.",
+  invalidPassword: "Senha incorreta.",
+  emailAlreadyExists: "Já existe uma conta com esse e-mail. Use Entrar.",
+  resetPassword: "Você precisa criar uma nova senha antes de entrar. Use “Primeiro acesso ou esqueceu a senha?”.",
+  missingCaptchaToken: "Este cadastro exige verificação de segurança (CAPTCHA).",
+  invalidCaptchaToken: "A verificação de segurança falhou. Tente de novo.",
 };
 
 // Wix IAM application-error codes, named as the SDK names them.

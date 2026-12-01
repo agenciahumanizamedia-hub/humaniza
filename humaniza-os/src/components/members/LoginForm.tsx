@@ -12,6 +12,7 @@ export interface LoginFormProps {
 export default function LoginForm({ onSuccess }: LoginFormProps) {
   const { login, register, verifyEmail, error } = useMember();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [showPass, setShowPass] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [firstName, setFirstName] = useState("");
@@ -44,7 +45,7 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
           ? await login(email, password, options)
           : await register(email, password, PROFILE_ON_SIGNUP ? { firstName, lastName } : undefined, options);
       // Sessão antiga presa no navegador ("You are already signed in."): encerra a sessão e entra de novo.
-      if (mode === "login" && result.state === "FAILURE" && /already signed in/i.test(result.error ?? "")) {
+      if (mode === "login" && result.state === "FAILURE" && /already signed in|sessão aberta/i.test(result.error ?? "")) {
         await fetch(`/api/auth/logout?returnToUrl=${encodeURIComponent("/login")}`, { method: "POST", redirect: "manual", credentials: "include" }).catch(() => null);
         result = await login(email, password, options);
       }
@@ -88,7 +89,7 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
             className="mt-1 w-full rounded border border-border bg-background p-2"
           />
         </label>
-        {error && <p className="text-sm text-destructive">{error}</p>}
+        {error && <p className="text-sm text-destructive">{traduzErro(error)}</p>}
         <button
           disabled={busy}
           className="rounded bg-primary px-4 py-2 text-primary-foreground"
@@ -120,14 +121,24 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
       </label>
       <label className="block text-sm">
         Senha
-        <input
-          required
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          className="mt-1 w-full rounded border border-border bg-background p-2"
-        />
+        <span className="relative mt-1 block">
+          <input
+            required
+            type={showPass ? "text" : "password"}
+            autoComplete="current-password"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+            className="w-full rounded border border-border bg-background p-2 pr-20"
+          />
+          <button
+            type="button"
+            onClick={() => setShowPass(!showPass)}
+            className="absolute inset-y-0 right-2 my-auto h-fit rounded px-2 py-1 text-xs font-semibold text-muted-foreground hover:text-foreground"
+            aria-label={showPass ? "Esconder senha" : "Mostrar senha"}
+          >
+            {showPass ? "🙈 Esconder" : "👁 Mostrar"}
+          </button>
+        </span>
       </label>
       {error && <p className="text-sm text-destructive">{traduzErro(error)}</p>}
       <div className="flex items-center gap-4">
@@ -147,8 +158,15 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 }
 
 function traduzErro(message: string): string {
-  if (/wrong email or password/i.test(message)) return "E-mail ou senha incorretos.";
-  if (/already signed in/i.test(message)) return "Já havia uma sessão aberta neste navegador. Clique em Entrar de novo; se continuar, saia em /painel (botão Sair) e entre outra vez.";
+  if (/wrong email or password|invalid.*(email|password|credential)/i.test(message)) return "E-mail ou senha incorretos.";
+  if (/wrong password|incorrect password/i.test(message)) return "Senha incorreta.";
+  if (/too many|rate limit|try again later/i.test(message)) return "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
+  if (/blocked|suspended|not approved|pending/i.test(message)) return "Esse acesso está bloqueado ou aguardando liberação. Fale com a Humaniza.";
+  if (/network|failed to fetch|timeout/i.test(message)) return "Sem conexão com o servidor. Confira a internet e tente de novo.";
+  if (/already signed in|sessão aberta/i.test(message)) return "Já havia uma sessão aberta neste navegador. Clique em Entrar de novo; se continuar, saia em /painel (botão Sair) e entre outra vez.";
   if (/reset your password/i.test(message)) return "Você precisa criar uma nova senha. Use “Primeiro acesso ou esqueceu a senha?”.";
+  // Qualquer outro aviso que venha em inglês: mostra em português.
+  if (/^[\x00-\x7F]*$/.test(message) && /\b(the|you|your|could|not|is|was|please|error|sign)\b/i.test(message))
+    return "Não foi possível entrar. Confira o e-mail e a senha e tente de novo; se continuar, fale com a Humaniza.";
   return message;
 }
