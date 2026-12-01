@@ -40,8 +40,8 @@ export const GET: APIRoute = handle(async (_req, { params }) => {
     const nicheTags = NICHES.filter((n) => niche.includes(n.id)).flatMap((n) => n.tags);
     const tags = [...segmentTags(`${client.name} ${client.serviceCustom ?? ""} ${client.notes ?? ""} ${client.brand?.notes ?? ""} ${client.nicheDetails ?? ""}`), ...nicheTags];
     const taken = new Set(rows.map((r) => `${r.date}|${String(r.title).toLowerCase()}`));
-    const commercial = commercialCalendar(today, 5).filter((s) => s.tags.some((t) => tags.includes(t))).map((s) => ({ ...s, group: "Calendário comercial" }));
-    suggestions = [...nicheSuggestions(today, 6, niche, clientDates, nicheSubs, Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates : []), ...commercial]
+    const commercial = commercialCalendar(today, 12).filter((s) => s.tags.some((t) => tags.includes(t))).map((s) => ({ ...s, group: "Calendário comercial" }));
+    suggestions = [...nicheSuggestions(today, 12, niche, clientDates, nicheSubs, Array.isArray(client.nicheOtherDates) ? client.nicheOtherDates : []), ...commercial]
       .filter((s) => !taken.has(`${s.date}|${s.title.toLowerCase()}`))
       .sort((a, b) => a.date.localeCompare(b.date));
     suggestions = withWhy(suggestions, client.name);

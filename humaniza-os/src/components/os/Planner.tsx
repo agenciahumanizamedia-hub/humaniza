@@ -101,7 +101,7 @@ function SuggestionsCard({ client, suggestions, hasNiche, onAdd }: { client: Cli
     <Card>
       <p className="eyebrow">✨ Sugestões para {client.name}</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        {hasNiche ? "Datas e momentos do nicho, datas do cliente e calendário comercial dos próximos meses. Só entra no planejamento o que você adicionar." : "Calendário comercial. Escolha o nicho acima para ver as datas e momentos do segmento."}
+        {hasNiche ? "Datas e momentos do nicho, datas do cliente e calendário comercial dos próximos 12 meses (atualiza sozinho todo dia). Só entra no planejamento o que você adicionar." : "Calendário comercial. Escolha o nicho acima para ver as datas e momentos do segmento."}
       </p>
       <div className="mt-3 flex flex-wrap gap-1.5">
         {FILTERS.map(([id, label]) => (
