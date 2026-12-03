@@ -118,23 +118,25 @@
   .pd-index li span { display: inline-block; width: 11mm; color: var(--brand); font-weight: 800; }
   .pd-foot { font-size: 9pt; color: #888; border-top: 1px solid #e5e5e5; padding-top: 3mm; }
 
-  /* seções: cada uma começa numa folha nova */
-  .pd-section + .pd-section, .pd-cover + .pd-section { break-before: page; page-break-before: always; }
-  .pd-head { border-bottom: 2px solid var(--brand); padding-bottom: 3mm; margin-bottom: 6mm; break-after: avoid; }
+  /* seções: seguem direto, sem pular folha; uma faixa separa cada parte */
+  .pd-section { margin-top: 10mm; }
+  .pd-cover + .pd-section { margin-top: 0; }
+  .pd-head { border-top: 5px solid var(--brand); padding-top: 3mm; padding-bottom: 2mm; margin-bottom: 5mm; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
   .pd-head h2 { font-size: 19pt; font-weight: 800; margin-top: 1mm; }
   .pd-head h2 span { color: var(--brand); margin-right: 3mm; }
   .pd-block { margin-bottom: 6mm; padding-left: 4mm; border-left: 3px solid var(--brand); }
   .pd-block h3 { font-size: 12.5pt; font-weight: 800; margin-bottom: 1.5mm; }
 
-  /* roteiros */
-  .pd-item { border: 1px solid #e2e2e2; border-radius: 3mm; padding: 4.5mm 5mm; margin-bottom: 5mm; break-inside: avoid; page-break-inside: avoid; }
-  .pd-item.pd-newpage { break-before: page; page-break-before: always; }
-  .pd-ihead { display: flex; gap: 3.5mm; align-items: flex-start; border-bottom: 1px solid #eee; padding-bottom: 2.5mm; margin-bottom: 3mm; }
+  /* roteiros: um embaixo do outro, separados por uma linha com o número */
+  .pd-item { padding-top: 4mm; margin-top: 6mm; border-top: 1.5px solid #d6d6d6; }
+  .pd-head + .pd-item { margin-top: 0; border-top: 0; padding-top: 0; }
+  .pd-item.pd-newpage { break-before: page; page-break-before: always; border-top: 0; margin-top: 0; padding-top: 0; }
+  .pd-ihead { display: flex; gap: 3.5mm; align-items: flex-start; margin-bottom: 2.5mm; break-after: avoid; page-break-after: avoid; break-inside: avoid; }
   .pd-num { flex: none; width: 8mm; height: 8mm; border-radius: 50%; background: var(--brand); color: #fff; font-weight: 800; font-size: 10pt; display: flex; align-items: center; justify-content: center; }
   .pd-meta { font-size: 8.5pt; font-weight: 700; color: #666; text-transform: uppercase; letter-spacing: .05em; }
   .pd-item h3 { font-size: 13pt; font-weight: 800; line-height: 1.3; }
-  .pd-field { margin-top: 2.5mm; break-inside: avoid; }
-  .pd-label { font-size: 8.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--brand); margin-bottom: .5mm; }
+  .pd-field { margin-top: 2.5mm; padding-left: 11.5mm; }
+  .pd-label { font-size: 8.5pt; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: var(--brand); margin-bottom: .5mm; break-after: avoid; page-break-after: avoid; }
 
   /* calendário */
   .pd-table { width: 100%; border-collapse: collapse; font-size: 10pt; margin-bottom: 6mm; }
