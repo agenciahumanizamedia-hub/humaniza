@@ -7,6 +7,7 @@ import {
   Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, useLoad, useToast,
 } from "./ui";
 import { StageBar, mainColor } from "./Clients";
+import { PrintButton, PrintProject, defaultSel, type PrintSel } from "./PrintProject";
 
 const STATUS = ["Bloqueado", "Em desenvolvimento", "Liberado ao cliente", "Aguardando aprovação", "Ajustes solicitados", "Aprovado", "Finalizado"];
 const CONTENT_STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado"];
@@ -89,14 +90,18 @@ function NewProject({ clientId, existing, clients, onClose, onDone }: {
 export function ProjectPage({ me, id, go }: { me: Me; id: string; go: (p: string) => void }) {
   const { data, error, reload, setData } = useLoad(() => api.project(id), [id]);
   const [toast, say] = useToast();
+  const [sel, setSel] = useState<PrintSel | null>(null);
   if (error) return <ErrorText>{error}</ErrorText>;
   if (!data) return <Skeleton rows={3} />;
   const { project: p, client: c, contents } = data;
   const staff = me.role !== "client";
   const color = mainColor(c as any);
   const refresh = (msg?: string) => { reload(); if (msg) say(msg); };
+  const printSel = sel ?? defaultSel(me, p);
   return (
-    <div className="grid gap-6">
+    <>
+    <PrintProject me={me} p={p} client={c as any} contents={contents} color={color} sel={printSel} />
+    <div className="print-hide grid gap-6">
       <button onClick={() => go(staff ? `cliente/${c._id}` : "")} className="no-print w-fit text-sm text-muted-foreground hover:text-foreground">← {staff ? c.name : "Início"}</button>
       <div className="overflow-hidden rounded-lg border border-border bg-card">
         <div className="flex flex-wrap items-center gap-3 p-4 sm:gap-4 sm:p-5" style={{ background: `linear-gradient(110deg, ${color}40, transparent 60%)` }}>
@@ -106,7 +111,7 @@ export function ProjectPage({ me, id, go }: { me: Me; id: string; go: (p: string
             <h1 className="text-2xl font-extrabold leading-tight sm:text-3xl">Projeto {p.period}</h1>
           </div>
           <div className="no-print flex flex-wrap gap-2">
-            <Button variant="ghost" small onClick={() => window.print()}>Imprimir / PDF</Button>
+            <PrintButton me={me} p={p} client={c as any} sel={printSel} setSel={setSel} />
             {staff && <MoveProject project={p} fromName={c.name} onMoved={(clientId, n) => { say(`Projeto movido com ${n} conteúdos.`); go(`cliente/${clientId}`); }} />}
             {me.role === "admin" && <Button variant="danger" small onClick={async () => {
               if (!confirmText(`Mandar o projeto ${p.period} para a lixeira?`)) return;
@@ -130,6 +135,7 @@ export function ProjectPage({ me, id, go }: { me: Me; id: string; go: (p: string
       </Card>
       {toast}
     </div>
+    </>
   );
 }
 
