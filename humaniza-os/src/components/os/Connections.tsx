@@ -1,6 +1,15 @@
 import { useEffect, useState } from "react";
 import { api, type Client, type GoogleStatus, type TiktokStatus } from "./api";
-import { Button, ErrorText, Field, Modal, Select, brDate } from "./ui";
+import { Button, ErrorText, Modal, Select, brDate } from "./ui";
+
+/** Campo de texto sem preenchimento automático do navegador (evita colar e-mail/senha salvos). */
+function Plain({ label, value, onChange, placeholder, className = "", name }: { label: string; value: string; onChange: (v: string) => void; placeholder?: string; className?: string; name: string }) {
+  return (
+    <label className={`text-sm ${className}`}><span className="text-muted-foreground">{label}</span>
+      <input name={name} autoComplete="off" data-lpignore="true" data-1p-ignore spellCheck={false} value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" />
+    </label>
+  );
+}
 
 /** Conexões automáticas com o Google (Ads + Analytics) e o TikTok (conta + Ads). Admin. */
 export function ExternalConnections({ client, onClose, onDone }: { client: Client; onClose: () => void; onDone: () => void }) {
@@ -51,16 +60,16 @@ export function ExternalConnections({ client, onClose, onDone }: { client: Clien
           <code className="mt-1 block break-all rounded bg-secondary p-2 text-xs">{g?.redirectUri ?? "…"}</code>
           <p className="mt-2 text-xs text-muted-foreground">O Google mostra o <b>ID do cliente</b> e a <b>Chave secreta</b>. Cole abaixo (a chave fica só no servidor). Na página da Google Ads API, peça o acesso à API se o Google pedir.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Field label="ID do cliente OAuth" value={gApp.clientId} onChange={(v) => setGApp({ ...gApp, clientId: v })} placeholder="…apps.googleusercontent.com" />
+            <Plain name="hz-google-oauth-id" label="ID do cliente OAuth" value={gApp.clientId} onChange={(v) => setGApp({ ...gApp, clientId: v })} placeholder="…apps.googleusercontent.com" />
             <label className="text-sm"><span className="text-muted-foreground">Chave secreta {g?.app.hasSecret && "(já salva)"}</span>
-              <input type="password" autoComplete="off" value={gApp.clientSecret} onChange={(e) => setGApp({ ...gApp, clientSecret: e.target.value })} placeholder={g?.app.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
+              <input name="hz-secret" data-lpignore="true" data-1p-ignore type="password" autoComplete="new-password" value={gApp.clientSecret} onChange={(e) => setGApp({ ...gApp, clientSecret: e.target.value })} placeholder={g?.app.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
           </div>
           <details className="mt-2 text-xs text-muted-foreground">
             <summary className="cursor-pointer">Opcional: token de desenvolvedor e conta de administrador (MCC)</summary>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
               <label className="text-sm"><span className="text-muted-foreground">Token de desenvolvedor {g?.app.hasDeveloperToken && "(já salvo)"}</span>
-                <input type="password" autoComplete="off" value={gApp.developerToken} onChange={(e) => setGApp({ ...gApp, developerToken: e.target.value })} placeholder="Só se o Google pedir" className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
-              <Field label="ID da conta de administrador (MCC)" value={gApp.loginCustomerId} onChange={(v) => setGApp({ ...gApp, loginCustomerId: v })} placeholder="Só se usar MCC: 123-456-7890" />
+                <input name="hz-secret" data-lpignore="true" data-1p-ignore type="password" autoComplete="new-password" value={gApp.developerToken} onChange={(e) => setGApp({ ...gApp, developerToken: e.target.value })} placeholder="Só se o Google pedir" className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
+              <Plain name="hz-google-mcc" label="ID da conta de administrador (MCC)" value={gApp.loginCustomerId} onChange={(v) => setGApp({ ...gApp, loginCustomerId: v })} placeholder="Só se usar MCC: 123-456-7890" />
             </div>
           </details>
           <div className="mt-2 flex justify-end"><Button small disabled={busy || !gApp.clientId} onClick={() => run(async () => { await api.saveGoogleApp(gApp); setGApp({ ...gApp, clientSecret: "", developerToken: "" }); setMsg("Cadastro do Google salvo."); await load(); })}>Salvar cadastro do Google</Button></div>
@@ -100,10 +109,10 @@ export function ExternalConnections({ client, onClose, onDone }: { client: Clien
           <code className="mt-1 block break-all rounded bg-secondary p-2 text-xs">{t?.redirectUri ?? "…"}</code>
           <p className="mt-2 text-xs text-muted-foreground">Depois de aprovado, copie o <b>App ID</b>, o <b>Secret</b> e a <b>URL de autorização de contas do TikTok</b> (TikTok account holder authorization URL) da página do app.</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <Field label="App ID" value={tApp.appId} onChange={(v) => setTApp({ ...tApp, appId: v })} />
+            <Plain name="hz-tiktok-app-id" label="App ID" value={tApp.appId} onChange={(v) => setTApp({ ...tApp, appId: v })} />
             <label className="text-sm"><span className="text-muted-foreground">Secret {t?.app.hasSecret && "(já salvo)"}</span>
-              <input type="password" autoComplete="off" value={tApp.secret} onChange={(e) => setTApp({ ...tApp, secret: e.target.value })} placeholder={t?.app.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
-            <Field className="sm:col-span-2" label="URL de autorização de contas do TikTok" value={tApp.accountAuthUrl} onChange={(v) => setTApp({ ...tApp, accountAuthUrl: v })} placeholder="https://www.tiktok.com/v2/auth/authorize?client_key=…" />
+              <input name="hz-secret" data-lpignore="true" data-1p-ignore type="password" autoComplete="new-password" value={tApp.secret} onChange={(e) => setTApp({ ...tApp, secret: e.target.value })} placeholder={t?.app.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
+            <Plain name="hz-tiktok-auth-url" className="sm:col-span-2" label="URL de autorização de contas do TikTok" value={tApp.accountAuthUrl} onChange={(v) => setTApp({ ...tApp, accountAuthUrl: v })} placeholder="https://www.tiktok.com/v2/auth/authorize?client_key=…" />
           </div>
           <div className="mt-2 flex justify-end"><Button small disabled={busy || !tApp.appId} onClick={() => run(async () => { await api.saveTiktokApp(tApp); setTApp({ ...tApp, secret: "" }); setMsg("App do TikTok salvo."); await load(); })}>Salvar app do TikTok</Button></div>
         </section>

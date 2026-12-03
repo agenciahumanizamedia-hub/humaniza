@@ -691,7 +691,7 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
           <div className="mt-3 grid gap-2 sm:grid-cols-3">
             <Field label="ID do app" value={app.appId} onChange={(v) => setApp({ ...app, appId: v })} />
             <label className="text-sm"><span className="text-muted-foreground">Chave secreta {status?.app?.hasSecret && "(já salva)"}</span>
-              <input type="password" autoComplete="off" value={app.appSecret} onChange={(e) => setApp({ ...app, appSecret: e.target.value })} placeholder={status?.app?.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
+              <input type="password" autoComplete="new-password" data-lpignore="true" value={app.appSecret} onChange={(e) => setApp({ ...app, appSecret: e.target.value })} placeholder={status?.app?.hasSecret ? "•••••• (manter)" : ""} className="mt-1 w-full rounded-control border border-border bg-secondary p-2" /></label>
             <Field label="ID da configuração (opcional)" value={app.configId} onChange={(v) => setApp({ ...app, configId: v })} />
           </div>
           <div className="mt-2 flex justify-end"><Button small disabled={busy || !app.appId} onClick={() => run(async () => { await api.saveMetaApp(app); setApp({ ...app, appSecret: "" }); await load(); })}>Salvar app</Button></div>
@@ -711,7 +711,7 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
             <summary className="cursor-pointer">Alternativa: token de usuário do sistema (não vence)</summary>
             <p className="mt-2">Business Manager → Configurações do negócio → Usuários do sistema → seu usuário → Gerar token (app da agência, permissões acima, “Nunca expira”). Cole aqui; ele fica só no servidor.</p>
             <div className="mt-2 flex gap-2">
-              <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Token do usuário do sistema" className="flex-1 rounded-control border border-border bg-secondary p-2 text-sm text-foreground" />
+              <input type="password" autoComplete="new-password" data-lpignore="true" value={token} onChange={(e) => setToken(e.target.value)} placeholder="Token do usuário do sistema" className="flex-1 rounded-control border border-border bg-secondary p-2 text-sm text-foreground" />
               <Button small disabled={busy || token.length < 50} onClick={() => run(async () => { await api.saveMetaToken(token); setToken(""); await load(); })}>Salvar</Button>
             </div>
           </details>
@@ -814,7 +814,7 @@ function ClaudePanel({ me, client, perf, onResult, onUseSummary, onAddStep }: {
             <li>Cole a chave aqui. Ela fica guardada só no servidor e nunca aparece de novo.</li>
           </ol>
           <div className="mt-2 flex gap-2">
-            <input type="password" autoComplete="off" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" className="flex-1 rounded-control border border-border bg-secondary p-2 text-sm" />
+            <input type="password" autoComplete="new-password" data-lpignore="true" value={key} onChange={(e) => setKey(e.target.value)} placeholder="sk-ant-…" className="flex-1 rounded-control border border-border bg-secondary p-2 text-sm" />
             <Button small disabled={busy || key.length < 40} onClick={async () => { setBusy(true); setErr(""); try { await api.saveAiKey(key); setKey(""); setNeedKey(false); setBusy(false); await run(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); } }}>Salvar e testar</Button>
           </div>
         </div>
