@@ -22,7 +22,9 @@ export interface Client {
   brandColor?: string | null; logoUrl?: string | null; coverUrl?: string | null; brand?: Brand | null; email?: string | null;
   whatsapp?: string | null; driveUrl?: string | null; teamEmails?: string[] | null; access?: string | null; notes?: string | null;
   responsibleName?: string | null; responsiblePhone?: string | null; services?: string[] | null;
-  integrations?: { igUserId?: string; igUsername?: string; pageId?: string; adAccountId?: string; adAccountName?: string; adFilter?: string } | null;
+  integrations?: { igUserId?: string; igUsername?: string; pageId?: string; adAccountId?: string; adAccountName?: string; adFilter?: string;
+    googleAdsId?: string; googleAdsName?: string; googleLoginCustomerId?: string; gaPropertyId?: string; gaPropertyName?: string;
+    tiktokConnected?: boolean; tiktokUsername?: string; tiktokAdvertiserId?: string; tiktokAdvertiserName?: string } | null;
 }
 export interface User { _id: string; name: string; email: string; role: Role; clientId: string | null; jobTitle: string; permission: string; active: boolean; passwordSetAt?: string; modules?: TeamModule[]; clientIds?: string[] }
 export interface TeamMember { _id: string; name: string; email: string; role: Role; jobTitle: string; permission: string }
@@ -61,7 +63,8 @@ export interface Evidence { label: string; value: string; source: string }
 export interface Suggestion2 { id: string; kind: "funcionou" | "repetir" | "melhorar" | "teste"; text: string; evidence: Evidence[]; approved?: boolean; ai?: boolean }
 export interface Performance {
   de: string; ate: string; previous?: { de: string; ate: string }; published: boolean; message?: string; sources?: Record<string, string>;
-  connections?: { metaConnected?: boolean; instagram: ConnState; ads: ConnState };
+  connections?: { metaConnected?: boolean; instagram: ConnState; ads: ConnState; googleAds?: ConnState; site?: ConnState; tiktok?: ConnState; tiktokAds?: ConnState };
+  external?: Record<string, Record<string, any>>;
   instagram?: IgAgg | null; previousInstagram?: { totals: Record<string, number | null>; followers: number | null; coverage: { days: number; withData: number }; series: Record<string, any>[] } | null;
   ads?: AdsAgg | null; previousAds?: { totals: AdsAgg["totals"]; coverage: { days: number; withData: number }; series: { date: string; spend: number | null }[] } | null;
   delivery?: { total: number; byType: { type: string; count: number }[]; byStatus: { status: string; count: number }[]; postedInternal: number; confirmedByInstagram: number;
@@ -78,6 +81,15 @@ export interface PlannerItem { _id: string; date: string; endDate: string; kind:
 export interface Suggestion { date: string; title: string; kind: "data" | "campanha" | "momento" | "cliente"; tags: string[]; tip: string; group?: string; why?: string }
 export interface ClientDate { md: string; title: string; note?: string }
 export interface NicheProfile { niche: string[]; nicheSubs: string[]; nicheOther: Record<string, string>; otherCount: number; nicheDetails: string; clientDates: ClientDate[]; guess: string[]; options: { id: string; label: string; subs: { id: string; label: string }[] }[] }
+export interface GoogleStatus {
+  connected: boolean; email: string; savedAt: string; redirectUri: string; scopes: string[];
+  app: { clientId: string; hasSecret: boolean; hasDeveloperToken: boolean; loginCustomerId: string };
+  assets?: { adsAccounts: { id: string; name: string; manager: boolean }[]; properties: { id: string; name: string; account: string }[]; errors: string[] };
+}
+export interface TiktokStatus {
+  app: { appId: string; hasSecret: boolean; accountAuthUrl: string }; adsConnected: boolean; adsSavedAt: string; redirectUri: string;
+  account: { connected: boolean; username?: string; savedAt?: string }; advertisers?: { id: string; name: string }[]; errors?: string[];
+}
 export interface MetaStatus {
   connected: boolean; method?: string; accountName?: string; expiresAt?: string; savedAt?: string; scopes?: string[]; missingScopes?: string[];
   app?: { appId: string; hasSecret: boolean; configId: string }; redirectUri?: string; scopesNeeded?: string[];
@@ -180,7 +192,11 @@ export const api = {
   saveAiKey: (apiKey: string) => call<{ ok: true }>("/api/admin/ia", send("POST", { apiKey })),
   syncNow: (clientId: string, full = false) => call<Record<string, unknown>>(`/api/sync?cliente=${clientId}${full ? "&completo=1" : ""}`, send("POST", {})),
   saveMetaApp: (data: { appId: string; appSecret?: string; configId?: string }) => call<{ ok: true }>("/api/admin/meta", send("POST", data)),
-  saveIntegrations: (clientId: string, data: Record<string, string>) => call<{ ok: true }>(`/api/clients/${clientId}/integracoes`, send("PATCH", data)),
+  googleStatus: (withAssets = false) => call<GoogleStatus>(`/api/admin/google${withAssets ? "?contas=1" : ""}`),
+  saveGoogleApp: (data: { clientId: string; clientSecret?: string; developerToken?: string; loginCustomerId?: string }) => call<{ ok: true }>("/api/admin/google", send("POST", data)),
+  tiktokStatus: (clientId: string, withAssets = false) => call<TiktokStatus>(`/api/admin/tiktok?cliente=${clientId}${withAssets ? "&contas=1" : ""}`),
+  saveTiktokApp: (data: { appId: string; secret?: string; accountAuthUrl?: string }) => call<{ ok: true }>("/api/admin/tiktok", send("POST", data)),
+  saveIntegrations: (clientId: string, data: Record<string, string | boolean>) => call<{ ok: true }>(`/api/clients/${clientId}/integracoes`, send("PATCH", data)),
   metaStatus: (withAssets = false) => call<MetaStatus>(`/api/admin/meta${withAssets ? "?contas=1" : ""}`),
   saveMetaToken: (token: string) => call<{ ok: true; name: string; expiresAt: string }>("/api/admin/meta", send("POST", { token })),
   planner: (clientId: string) => call<{ items: PlannerItem[]; suggestions: Suggestion[]; profile: NicheProfile | null }>(`/api/clients/${clientId}/datas`),

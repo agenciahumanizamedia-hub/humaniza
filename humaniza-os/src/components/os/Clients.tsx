@@ -9,6 +9,7 @@ import { ProjectList } from "./Projects";
 import { MonthCalendar } from "./Calendar";
 import { ManagementTab, MetaConnections, PaidTab, PerformanceOverview, SyncButton, usePerformance, ManualTab } from "./Performance";
 import { ServicesPicker, clientServices, DEFAULT_SERVICES } from "./Channels";
+import { ExternalConnections } from "./Connections";
 import { PlannerTab } from "./Planner";
 import { PautaTab } from "./Pauta";
 
@@ -108,9 +109,18 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
   const [tab, setTab] = useState<Tab>("visao");
   const [toast, say] = useToast();
   const [connect, setConnect] = useState(false);
+  const [connectExt, setConnectExt] = useState(false);
   const perf = usePerformance(c, me, me.role !== "team" || can(me, "resultados"));
   useEffect(() => {
-    const m = new URLSearchParams(window.location.search).get("meta");
+    const qs = new URLSearchParams(window.location.search);
+    const ext = qs.get("google") ? ["Google", qs.get("google")] : qs.get("tiktok") ? ["TikTok", qs.get("tiktok")] : null;
+    if (ext) {
+      say(ext[1] === "ok" ? `${ext[0]} conectado. Agora escolha as contas do cliente.` : ext[1] === "cancelado" ? `Autorização do ${ext[0]} cancelada.` : `Não foi possível concluir a conexão com o ${ext[0]}. Tente de novo.`);
+      if (ext[1] === "ok" && me.role === "admin") setConnectExt(true);
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+      return;
+    }
+    const m = qs.get("meta");
     if (!m) return;
     say(m === "ok" ? "Meta autorizado. Agora escolha as contas do cliente." : m === "cancelado" ? "Autorização do Meta cancelada." : "Não foi possível concluir a autorização do Meta.");
     if (m === "ok" && me.role === "admin") setConnect(true);
@@ -178,6 +188,7 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
         <div className="no-print -mt-3 flex flex-wrap items-center justify-end gap-2">
           {me.role === "admin" && <SyncButton client={c} onDone={perf.reload} />}
           {me.role === "admin" && <Button small variant="ghost" onClick={() => setConnect(true)}>Conexões do Meta</Button>}
+          {me.role === "admin" && <Button small variant="ghost" onClick={() => setConnectExt(true)}>Conexões Google e TikTok</Button>}
         </div>
       )}
       {tab === "visao" && (
@@ -190,6 +201,7 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
       {tab === "trafego" && sees.resultados && <PaidTab me={me} client={c} ctx={perf} />}
       {tab === "tiktok" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["tiktok"]} />}
       {tab === "site" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["site", "google"].filter((k) => svc.has(k))} />}
+      {connectExt && me.role === "admin" && <ExternalConnections client={c} onClose={() => setConnectExt(false)} onDone={() => { setConnectExt(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {connect && me.role === "admin" && <MetaConnections client={c} onClose={() => setConnect(false)} onDone={() => { setConnect(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {tab === "datas" && sees.calendario && <PlannerTab me={me} client={c} />}
       {tab === "proximos" && staff && sees.pauta && <PautaTab me={me} client={c} go={go} />}

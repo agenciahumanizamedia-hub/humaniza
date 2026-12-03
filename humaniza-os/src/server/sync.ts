@@ -3,7 +3,8 @@
 // "Sincronizar agora". Grava dados por dia/publicação/campanha; as telas só leem o banco. Se o Meta
 // falhar, os dados anteriores continuam valendo e o estado da conexão mostra a pendência.
 import { COLLECTIONS, find, findAll, create, replace, getOne, type Row } from "./db";
-import { readMetrics, writeMetrics, clearAds, type MetricRow } from "./metrics-store";
+import { readMetrics, writeMetrics, clearAds, clearSource, type MetricRow } from "./metrics-store";
+import { ExtError, googleAdsDaily, ga4Daily, tiktokAdsDaily, tiktokAccountDaily, getGoogleAuth, getTiktokAds, getTiktokAccount } from "./external";
 import { MetaError, igDay, igProfile, igMediaList, igMediaInsights, adsDaily, getMetaSettings } from "./meta";
 
 export const todayBR = () => new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
@@ -38,16 +39,15 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
   let ig = st.ig;
   let ads = st.ads;
 
-  if (!meta?.data?.token) {
+  const metaOk = !!meta?.data?.token;
+  if (!metaOk) {
     const msg = "Conta aguardando conexão com o Meta.";
     if (integ.igUserId) ig = { ...ig, state: ig.lastSuccess ? "pendente" : "aguardando", message: msg, lastAttempt: new Date().toISOString() };
     if (integ.adAccountId) ads = { ...ads, state: ads.lastSuccess ? "pendente" : "aguardando", message: msg, lastAttempt: new Date().toISOString() };
-    await setSyncState(clientId, st.row, { ig, ads });
-    return { ...report, ig, ads };
   }
 
   // ---------- Instagram ----------
-  if (integ.igUserId) {
+  if (metaOk && integ.igUserId) {
     try {
       const rows: MetricRow[] = [];
       const profile = await igProfile(integ.igUserId);
@@ -93,7 +93,7 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
   }
 
   // ---------- Anúncios ----------
-  if (integ.adAccountId) {
+  if (metaOk && integ.adAccountId) {
     try {
       // Se mudou a conta ou o filtro de conjuntos, refaz do zero (senão misturaria números antigos).
       const sig = `${integ.adAccountId}|${(integ.adFilter ?? "").trim().toUpperCase()}`;
@@ -112,11 +112,53 @@ export async function syncClient(clientId: string, opts: { full?: boolean } = {}
       if (!(e instanceof MetaError)) console.error("sync ads", e);
     }
   }
-  await setSyncState(clientId, st.row, { ig, ads });
-  return { ...report, ig, ads };
+  const ext = await syncExternal(clientId, integ, st.row?.data ?? {}, opts, report);
+  await setSyncState(clientId, st.row, { ig, ads, ...ext });
+  return { ...report, ig, ads, ...ext };
+}
+
+/* ---------- Google Ads, Google Analytics, TikTok e TikTok Ads ---------- */
+const EXT: { key: string; source: string; linked: (i: any) => string; maxBack: number }[] = [
+  { key: "gads", source: "gads_day", linked: (i) => i.googleAdsId ?? "", maxBack: 90 },
+  { key: "ga", source: "ga_day", linked: (i) => i.gaPropertyId ?? "", maxBack: 90 },
+  { key: "tt", source: "tt_day", linked: (i) => (i.tiktokConnected ? "conta" : ""), maxBack: 59 },
+  { key: "ttads", source: "ttads_day", linked: (i) => i.tiktokAdvertiserId ?? "", maxBack: 90 },
+];
+async function syncExternal(clientId: string, integ: any, prevData: Record<string, any>, opts: { full?: boolean }, report: Record<string, unknown>) {
+  const out: Record<string, ConnState> = {};
+  const today = todayBR();
+  const blank: ConnState = { state: "aguardando", lastSuccess: "", lastAttempt: "", message: "" };
+  const [gAuth, ttAds, ttAcct] = await Promise.all([getGoogleAuth(), getTiktokAds(), integ.tiktokConnected ? getTiktokAccount(clientId) : Promise.resolve(null)]);
+  for (const x of EXT) {
+    const id = x.linked(integ);
+    if (!id) continue;
+    let s: ConnState = { ...blank, ...(prevData[x.key] ?? {}) };
+    const ready = x.key === "gads" || x.key === "ga" ? !!gAuth?.data?.refreshToken : x.key === "ttads" ? !!ttAds?.data?.accessToken : !!ttAcct?.data?.refreshToken;
+    if (!ready) { out[x.key] = { ...s, state: s.lastSuccess ? "pendente" : "aguardando", message: x.key.startsWith("g") ? "Conta aguardando conexão com o Google." : "Conta aguardando conexão com o TikTok.", lastAttempt: new Date().toISOString() }; continue; }
+    try {
+      const sig = `${x.key}:${id}`;
+      const changed = !!s.sig && s.sig !== sig;
+      if (changed) await clearSource(clientId, x.source);
+      const since = s.lastSuccess && !opts.full && !changed ? addDays(today, -7) : addDays(today, -x.maxBack);
+      const now = new Date().toISOString();
+      let rows: MetricRow[] = [];
+      if (x.key === "gads") rows = (await googleAdsDaily(id, since, today, integ.googleLoginCustomerId)).map((r) => ({ clientId, source: x.source, key: `${r.date}:${r.campaignId}`, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: now }));
+      if (x.key === "ga") rows = (await ga4Daily(id, since, today)).map((r) => ({ clientId, source: x.source, key: r.date, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: now }));
+      if (x.key === "ttads") rows = (await tiktokAdsDaily(id, since, today)).map((r) => ({ clientId, source: x.source, key: `${r.date}:${r.campaignId}`, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: now }));
+      if (x.key === "tt") rows = (await tiktokAccountDaily(clientId, since, today)).days.map((r) => ({ clientId, source: x.source, key: r.date, date: r.date, month: r.date.slice(0, 7), data: r, fetchedAt: now }));
+      await writeMetrics(clientId, rows);
+      s = { state: "ok", lastSuccess: now, lastAttempt: now, message: "", sig };
+      report[`${x.key}Rows`] = rows.length;
+    } catch (e) {
+      s = failState(s, e);
+      if (!(e instanceof ExtError)) console.error(`sync ${x.key}`, e);
+    }
+    out[x.key] = s;
+  }
+  return out;
 }
 
 export async function clientsToSync() {
   const all = await findAll(COLLECTIONS.clients);
-  return all.filter((c) => c.integrations?.igUserId || c.integrations?.adAccountId).map((c) => ({ _id: c._id, name: c.name }));
+  return all.filter((c) => { const i = c.integrations ?? {}; return i.igUserId || i.adAccountId || i.googleAdsId || i.gaPropertyId || i.tiktokAdvertiserId || i.tiktokConnected; }).map((c) => ({ _id: c._id, name: c.name }));
 }

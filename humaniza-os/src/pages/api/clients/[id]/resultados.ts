@@ -13,6 +13,7 @@ import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
 import { getSyncState } from "../../../../server/sync";
 import { getMetaSettings } from "../../../../server/meta";
+import { aggregateExternal } from "../../../../server/external";
 import { aggregateIg, aggregateAds, suggest, daysBetween, SRC } from "../../../../server/insights";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -88,6 +89,9 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
     .slice(0, 8)
     .map((p) => ({ _id: p._id, date: p.date, endDate: p.endDate ?? "", title: p.title, kind: p.kind, status: p.status, visibleToClient: !!p.visibleToClient }));
 
+  const external = aggregateExternal(metrics, de, ate);
+  const sd = (sync.row?.data ?? {}) as Record<string, any>;
+  const extConn = (k: string, linked: boolean, label: string) => ({ linked, label, ...(isClient ? { state: sd[k]?.state ?? "aguardando", lastSuccess: sd[k]?.lastSuccess ?? "" } : { state: "aguardando", lastSuccess: "", message: "", ...(sd[k] ?? {}) }) });
   const auto = isClient ? [] : suggest(ig, prevIg, ads, { planned: delivery.total, posted: delivery.postedInternal });
   const stripPosts = (x: any) => x && { ...x, posts: x.posts };
   return json({
@@ -98,7 +102,12 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
       metaConnected: isClient ? undefined : !!meta?.data?.token,
       instagram: { linked: !!integ.igUserId, label: integ.igUsername ?? "", ...(isClient ? { state: sync.ig.state, lastSuccess: sync.ig.lastSuccess } : sync.ig) },
       ads: { linked: !!integ.adAccountId, label: integ.adAccountName ?? "", ...(isClient ? { state: sync.ads.state, lastSuccess: sync.ads.lastSuccess } : sync.ads) },
+      googleAds: extConn("gads", !!integ.googleAdsId, integ.googleAdsName ?? ""),
+      site: extConn("ga", !!integ.gaPropertyId, integ.gaPropertyName ?? ""),
+      tiktok: extConn("tt", !!integ.tiktokConnected, integ.tiktokUsername ?? ""),
+      tiktokAds: extConn("ttads", !!integ.tiktokAdvertiserId, integ.tiktokAdvertiserName ?? ""),
     },
+    external,
     instagram: stripPosts(ig),
     previousInstagram: prevIg ? { totals: prevIg.totals, followers: prevIg.followers, coverage: prevIg.coverage, series: prevIg.series } : null,
     ads,
@@ -118,7 +127,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
 });
 
 const PLATFORMS = ["tiktok", "tiktokAds", "youtube", "googleAds", "google", "site"];
-const NUM_FIELDS = ["followers", "posts", "reach", "views", "interactions", "spend", "clicks", "leads", "sales", "impressions", "users"];
+const NUM_FIELDS = ["followers", "posts", "reach", "views", "interactions", "spend", "clicks", "leads", "sales", "impressions", "users", "useManual"];
 
 export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);

@@ -10,18 +10,27 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin"]);
   const client = await loadClientFor(access, params.id!);
   const b = await readJson(request);
-  const integrations = {
-    igUserId: str(b.igUserId, 40).replace(/\D/g, ""),
-    igUsername: str(b.igUsername, 80),
-    pageId: str(b.pageId, 40).replace(/\D/g, ""),
-    adAccountId: str(b.adAccountId, 40).replace(/[^\d_act]/g, ""),
-    adAccountName: str(b.adAccountName, 120),
-    adFilter: str(b.adFilter, 120),
-  };
+  // Junta com o que já existe: cada janela (Meta, Google, TikTok) salva só os campos dela.
+  const integrations: Record<string, unknown> = { ...(client.integrations ?? {}) };
+  const set = (k: string, v: unknown) => { if (k in b) integrations[k] = v; };
+  set("igUserId", str(b.igUserId, 40).replace(/\D/g, ""));
+  set("igUsername", str(b.igUsername, 80));
+  set("pageId", str(b.pageId, 40).replace(/\D/g, ""));
+  set("adAccountId", str(b.adAccountId, 40).replace(/[^\d_act]/g, ""));
+  set("adAccountName", str(b.adAccountName, 120));
+  set("adFilter", str(b.adFilter, 120));
+  set("googleAdsId", str(b.googleAdsId, 20).replace(/\D/g, ""));
+  set("googleAdsName", str(b.googleAdsName, 120));
+  set("googleLoginCustomerId", str(b.googleLoginCustomerId, 20).replace(/\D/g, ""));
+  set("gaPropertyId", str(b.gaPropertyId, 20).replace(/\D/g, ""));
+  set("gaPropertyName", str(b.gaPropertyName, 120));
+  set("tiktokAdvertiserId", str(b.tiktokAdvertiserId, 30).replace(/\D/g, ""));
+  set("tiktokAdvertiserName", str(b.tiktokAdvertiserName, 120));
+  if ("tiktokConnected" in b && !b.tiktokConnected) { integrations.tiktokConnected = false; integrations.tiktokUsername = ""; }
   await patch(COLLECTIONS.clients, client._id, { integrations });
   await logActivity(access, {
     action: "client.integrations",
-    description: `${access.name} atualizou as contas do Meta vinculadas a ${client.name}.`,
+    description: `${access.name} atualizou as contas vinculadas a ${client.name}.`,
     entityType: "client", entityId: client._id, clientId: client._id,
   });
   return json({ ok: true });

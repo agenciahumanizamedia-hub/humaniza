@@ -13,7 +13,7 @@ import { COLLECTIONS, findAll, getOne, saveMany, removeMany, type Row } from "./
 export type MetricRow = { _id?: string; clientId: string; source: string; key: string; date: string; month: string; data: any; fetchedAt: string };
 
 const short = (clientId: string) => clientId.replace(/-/g, "").slice(0, 12);
-const partOf = (source: string) => (source === "ads_day" ? "ads" : "ig");
+const partOf = (source: string) => (source === "ads_day" ? "ads" : source.startsWith("ig_") ? "ig" : "ext");
 const bucketId = (clientId: string, month: string, part: string) => `mb_${short(clientId)}_${month}_${part}`;
 const entryKey = (r: { source: string; key: string }) => `${r.source}|${r.key}`;
 const isBucket = (r: Row) => r.entries && typeof r.entries === "object";
@@ -104,4 +104,16 @@ export async function clearAds(clientId: string): Promise<void> {
   const rows = await findAll(COLLECTIONS.metrics, { clientId });
   const ids = rows.filter((r) => (isBucket(r) && r.part === "ads") || (!isBucket(r) && r.source === "ads_day")).map((r) => r._id);
   if (ids.length) await removeMany(COLLECTIONS.metrics, ids);
+}
+
+/** Apaga as linhas de uma fonte externa (Google/TikTok) de um cliente, ao trocar a conta vinculada. */
+export async function clearSource(clientId: string, source: string): Promise<void> {
+  const rows = await findAll(COLLECTIONS.metrics, { clientId });
+  const touched: Row[] = [];
+  for (const r of rows) {
+    if (!isBucket(r) || r.part !== "ext") continue;
+    const entries = Object.fromEntries(Object.entries(r.entries as Record<string, any>).filter(([, e]) => e.source !== source));
+    if (Object.keys(entries).length !== Object.keys(r.entries).length) touched.push({ ...r, entries, updatedAt: new Date().toISOString() });
+  }
+  if (touched.length) await saveMany(COLLECTIONS.metrics, touched.map(({ _createdDate, _updatedDate, _owner, ...x }) => x as Row));
 }

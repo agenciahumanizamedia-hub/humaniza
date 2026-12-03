@@ -50,11 +50,25 @@ function num(m: Record<string, any> | undefined, k: string): number | null {
   return typeof v === "number" && Number.isFinite(v) ? v : null;
 }
 
+const AUTO_LABEL: Record<string, string> = {
+  googleAds: "Automático · Google Ads", site: "Automático · Google Analytics", tiktok: "Automático · TikTok", tiktokAds: "Automático · TikTok Ads",
+};
+/** Números de um canal no período: automáticos quando conectado (a não ser que a equipe tenha
+ *  marcado “usar os números lançados à mão”), senão os lançados à mão. */
+export function channelData(perf: Performance, key: string): { data: Record<string, any> | null; auto: boolean; linked: boolean; source: string } {
+  const manual = (perf.report?.manual ?? {})[key] as Record<string, number> | undefined;
+  const hasManual = !!manual && Object.keys(manual).some((k) => k !== "useManual");
+  const ext = perf.external?.[key];
+  const linked = !!(perf.connections as any)?.[key]?.linked;
+  if (ext && linked && !(hasManual && manual!.useManual === 1)) return { data: ext, auto: true, linked, source: AUTO_LABEL[key] ?? "Automático" };
+  if (hasManual) return { data: manual!, auto: false, linked, source: "Lançado pela equipe" };
+  return { data: null, auto: false, linked, source: linked ? "Conectado · aguardando dados" : "Lançado pela equipe" };
+}
+
 /** Monta os cartões e o resumo a partir dos dados do período (usado na tela e no PDF). */
 export function buildChannels(perf: Performance, staff: boolean, svc: Set<string>) {
-  const manual = (perf.report?.manual ?? {}) as Record<string, Record<string, number>>;
+  const D = (k: string) => channelData(perf, k).data ?? undefined;
   const ig = svc.has("instagram") ? perf.instagram : null, ads = svc.has("metaAds") ? perf.ads : null;
-  const filled = (k: string) => !!manual[k] && Object.keys(manual[k]).length > 0;
   const cards: ChannelCard[] = ([
     { key: "instagram", icon: "📱", label: "Instagram", source: "Automático · Instagram (Meta)", auto: true, empty: "Conta aguardando conexão",
       stats: ig ? [
@@ -69,23 +83,25 @@ export function buildChannels(perf: Performance, staff: boolean, svc: Set<string
   ] as ChannelCard[]).filter((c) => svc.has(c.key));
   for (const p of MANUAL) {
     if (!svc.has(p.key)) continue;
-    if (!filled(p.key) && !staff) continue;
+    const cd = channelData(perf, p.key);
+    if (!cd.data && !staff) continue;
     cards.push({
-      key: p.key, icon: p.icon, label: p.label, source: "Lançado pela equipe", auto: false, empty: staff ? "Clique em “Lançar números” para preencher" : "Sem números neste período",
-      stats: filled(p.key) ? p.fields.filter(([f]) => num(manual[p.key], f) !== null).map(([f, l, money]) => ({ label: l.replace(" (R$)", ""), value: money ? brl(num(manual[p.key], f)) : nf(num(manual[p.key], f)) })) : [],
+      key: p.key, icon: p.icon, label: p.label, source: cd.source, auto: cd.auto,
+      empty: staff ? (cd.linked ? "Conectado · aguardando a primeira sincronização" : "Lance os números ou conecte em “Conexões Google e TikTok”") : "Sem números neste período",
+      stats: cd.data ? p.fields.filter(([f]) => num(cd.data!, f) !== null).map(([f, l, money]) => ({ label: l.replace(" (R$)", ""), value: money ? brl(num(cd.data!, f)) : nf(num(cd.data!, f)) })) : [],
     });
   }
 
   // Resumo: soma só o que é da mesma natureza, e diz de onde veio cada parte.
-  const spendParts: [string, number | null][] = [["Meta", ads?.totals.spend ?? null], ["Google", num(manual.googleAds, "spend")], ["TikTok", num(manual.tiktokAds, "spend")]];
-  const leadParts: [string, number | null][] = [["Meta", ads?.totals.conversations ?? null], ["Google", num(manual.googleAds, "leads")], ["TikTok", num(manual.tiktokAds, "leads")]];
-  const viewParts: [string, number | null][] = [["Instagram", ig?.totals.views ?? null], ["TikTok", num(manual.tiktok, "views")], ["YouTube", num(manual.youtube, "views")]];
+  const spendParts: [string, number | null][] = [["Meta", ads?.totals.spend ?? null], ["Google", num(D("googleAds"), "spend")], ["TikTok", num(D("tiktokAds"), "spend")]];
+  const leadParts: [string, number | null][] = [["Meta", ads?.totals.conversations ?? null], ["Google", num(D("googleAds"), "leads")], ["TikTok", num(D("tiktokAds"), "leads")]];
+  const viewParts: [string, number | null][] = [["Instagram", ig?.totals.views ?? null], ["TikTok", num(D("tiktok"), "views")], ["YouTube", num(D("youtube"), "views")]];
   const sum = (parts: [string, number | null][]) => { const ok = parts.filter(([, v]) => v !== null) as [string, number][]; return ok.length ? { total: ok.reduce((a, [, v]) => a + v, 0), from: ok.map(([n]) => n).join(" + ") } : null; };
   for (const parts of [spendParts, leadParts, viewParts]) for (let i = parts.length - 1; i >= 0; i--) {
     const k = { Meta: "metaAds", Google: "googleAds", TikTok: parts === viewParts ? "tiktok" : "tiktokAds", Instagram: "instagram", YouTube: "youtube" }[parts[i][0]]!;
     if (!svc.has(k)) parts.splice(i, 1);
   }
-  const site = svc.has("site") ? num(manual.site, "views") : null;
+  const site = svc.has("site") ? num(D("site"), "views") : null;
   const spend = sum(spendParts), leads = sum(leadParts), views = sum(viewParts);
   const hasAds = ["metaAds", "googleAds", "tiktokAds"].some((k) => svc.has(k));
   const hasSocial = ["instagram", "tiktok", "youtube"].some((k) => svc.has(k));
@@ -159,6 +175,12 @@ export function ManualEditor({ client, perf, only, onClose, onSaved }: { client:
             <div className="mt-2 grid grid-cols-2 gap-2 md:grid-cols-4">
               {p.fields.map(([f, l]) => <Field key={f} label={l} type="number" value={m[p.key]?.[f] ?? ""} onChange={set(p.key, f)} />)}
             </div>
+            {perf.external?.[p.key] && (perf.connections as any)?.[p.key]?.linked && (
+              <label className="mt-2 flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={m[p.key]?.useManual === "1"} onChange={(e) => setM((cur) => ({ ...cur, [p.key]: { ...(cur[p.key] ?? {}), useManual: e.target.checked ? "1" : "" } }))} />
+                Este canal já puxa sozinho. Usar estes números lançados à mão no lugar dos automáticos neste período
+              </label>
+            )}
           </div>
         ))}
         <ErrorText>{err}</ErrorText>
@@ -302,6 +324,21 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
         </section>
       )}
 
+      {(["googleAds", "tiktokAds"] as const).filter((k) => svc.has(k)).map((k) => {
+        const cd = channelData(perf, k);
+        const list: any[] = cd.auto && Array.isArray(cd.data?.campaigns) ? cd.data!.campaigns : [];
+        if (!list.length) return null;
+        return (
+          <section key={k} className="pd-section">
+            <H title={k === "googleAds" ? "Campanhas de anúncios (Google)" : "Campanhas de anúncios (TikTok)"} />
+            <table className="pd-table">
+              <thead><tr><th>Campanha</th><th className="pr-r">Investido</th><th className="pr-r">Cliques</th><th className="pr-r">Conversões</th><th className="pr-r">Custo por conversão</th></tr></thead>
+              <tbody>{list.map((c, i) => <tr key={i}><td>{c.name}</td><td className="pr-r">{brl(c.spend)}</td><td className="pr-r">{nf(c.clicks)}</td><td className="pr-r">{nf(c.leads, c.leads % 1 ? 1 : 0)}</td><td className="pr-r">{c.leads ? brl(c.spend / c.leads) : "—"}</td></tr>)}</tbody>
+            </table>
+          </section>
+        );
+      })}
+
       {(report?.analysis?.trim() || suggestions.length > 0 || steps.length > 0) && (
         <section className="pd-section">
           <H title="Análise da Humaniza" />
@@ -320,7 +357,7 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
         </section>
       )}
 
-      <p className="pd-foot" style={{ marginTop: "8mm" }}>Agência Humaniza · Humaniza Studio · Instagram e anúncios Meta vêm direto das plataformas; os demais canais são lançados pela equipe.</p>
+      <p className="pd-foot" style={{ marginTop: "8mm" }}>Agência Humaniza · Humaniza Studio · Instagram e anúncios Meta vêm direto das plataformas; os demais vêm das plataformas conectadas ou são lançados pela equipe, como indicado em cada canal.</p>
     </div>
   );
 }
@@ -331,24 +368,34 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
   const staff = me.role !== "client";
   const [editing, setEditing] = useState(false);
   const def = MANUAL.find((m) => m.key === channel)!;
-  const data = (perf.report?.manual ?? {})[channel] as Record<string, number> | undefined;
-  const has = !!data && Object.keys(data).length > 0;
+  const cd = channelData(perf, channel);
+  const data = cd.data ?? undefined;
+  const has = !!cd.data;
+  const conn = (perf.connections as any)?.[channel];
   if (!has && !staff) return (
-    <Card><p className="font-bold">{def.icon} {def.label}</p><p className="mt-2 text-sm text-muted-foreground">Os números deste período ainda não foram lançados.</p></Card>
+    <Card><p className="font-bold">{def.icon} {def.label}</p><p className="mt-2 text-sm text-muted-foreground">Os números deste período ainda não estão disponíveis.</p></Card>
   );
+  const campaigns: any[] = cd.auto && Array.isArray(data?.campaigns) ? data!.campaigns : [];
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div><p className="text-lg font-bold">{def.icon} {def.label}</p><p className="text-xs text-muted-foreground">{brDate(perf.de)} a {brDate(perf.ate)} · lançado pela equipe</p></div>
-        {staff && <Button small variant="ghost" onClick={() => setEditing(true)}>{has ? "Editar números" : "Lançar números"}</Button>}
+        <div>
+          <p className="text-lg font-bold">{def.icon} {def.label}</p>
+          <p className="text-xs text-muted-foreground">{brDate(perf.de)} a {brDate(perf.ate)} · {cd.source}{cd.auto && conn?.label ? ` (${conn.label})` : ""}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cd.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{cd.auto ? "Automático" : "Manual"}</span>
+          {staff && <Button small variant="ghost" onClick={() => setEditing(true)}>{cd.auto ? "Lançar à mão" : has ? "Editar números" : "Lançar números"}</Button>}
+        </div>
       </div>
+      {staff && conn?.linked && conn?.state && conn.state !== "ok" && conn.message && <p className="mt-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-2 text-xs text-amber-200">{conn.message}</p>}
       <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {def.fields.map(([f, l, money]) => {
+        {def.fields.filter(([f]) => !(cd.auto && channel === "tiktok" && f === "posts")).map(([f, l, money]) => {
           const v = num(data, f);
           return (
             <div key={f} className="rounded-control bg-secondary p-3">
               <p className="text-xs text-muted-foreground">{l.replace(" (R$)", "")}</p>
-              <p className="mt-1 text-2xl font-extrabold tabular-nums">{v === null ? "—" : money ? brl(v) : nf(v)}</p>
+              <p className="mt-1 text-2xl font-extrabold tabular-nums">{v === null ? "—" : money ? brl(v) : nf(v, f === "leads" && v % 1 ? 1 : 0)}</p>
             </div>
           );
         })}
@@ -366,7 +413,22 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
         const v = num(data, "views"), ld = num(data, "leads");
         return v && ld !== null ? <p className="mt-3 text-sm"><span className="text-muted-foreground">Taxa de contato:</span> <b>{((ld / v) * 100).toFixed(1).replace(".", ",")}%</b> das visitas viraram contato</p> : null;
       })()}
-      <p className="mt-3 text-[11px] text-muted-foreground">{note ?? "Números lançados pela equipe enquanto a conexão automática não está ativa."}{staff ? ` Onde achar: ${def.hint}.` : ""}</p>
+      {campaigns.length > 0 && (
+        <div className="mt-4 overflow-x-auto">
+          <p className="eyebrow">Campanhas no período</p>
+          <table className="mt-2 w-full min-w-[560px] text-left text-sm">
+            <thead className="text-muted-foreground"><tr><th className="p-2">Campanha</th><th className="p-2 text-right">Investido</th><th className="p-2 text-right">Cliques</th><th className="p-2 text-right">Conversões</th><th className="p-2 text-right">Custo/conversão</th></tr></thead>
+            <tbody>{campaigns.map((c, i) => (
+              <tr key={i} className="border-t border-border"><td className="p-2 font-semibold">{c.name}</td><td className="p-2 text-right tabular-nums">{brl(c.spend)}</td><td className="p-2 text-right tabular-nums">{nf(c.clicks)}</td><td className="p-2 text-right tabular-nums">{nf(c.leads, c.leads % 1 ? 1 : 0)}</td><td className="p-2 text-right tabular-nums">{c.leads ? brl(c.spend / c.leads) : "—"}</td></tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-3 text-[11px] text-muted-foreground">
+        {cd.auto ? (channel === "site" ? "Contatos = eventos principais marcados no Google Analytics (ex.: clique no WhatsApp, formulário)." : "Números direto da plataforma, atualizados a cada sincronização.")
+          : (note ?? (cd.linked ? "Conectado: os números aparecem aqui depois da primeira sincronização." : "Números lançados pela equipe enquanto a conexão automática não está ativa."))}
+        {staff && !cd.auto ? ` Onde achar: ${def.hint}.` : ""}
+      </p>
       {editing && <ManualEditor client={client} perf={perf} only={[channel]} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}
     </Card>
   );
