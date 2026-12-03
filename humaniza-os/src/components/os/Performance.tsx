@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type AiAnalysis, type Client, type Me, type MetaStatus, type Performance, type Post, type Suggestion2 } from "./api";
 import { Area, Button, Card, ErrorText, Field, Modal, Pill, Select, Skeleton, brDate, useLoad, useToast } from "./ui";
 import { AdsFunnel, BestTime, CountUp, Countdown, FormatDonut, PeriodFeed, ProductionSpotlight, Ring, Sparkline, Spotlight } from "./Visuals";
+import { ChannelsBlock, PrintResultsButton } from "./Channels";
 
 /* ---------------- formatação ---------------- */
 const nf = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? null : v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -188,7 +189,10 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
   const head = (
     <div className="flex flex-wrap items-end justify-between gap-3">
       <PeriodBar period={period} onChange={setPeriod} publishedOnly={staff ? undefined : ctx.published} />
-      {p && <ConnectionChips perf={p} staff={staff} />}
+      <div className="flex flex-wrap items-center gap-2">
+        {p && <ConnectionChips perf={p} staff={staff} />}
+        {p && (staff || p.published) && <span className="no-print"><PrintResultsButton me={me} client={client} perf={p} /></span>}
+      </div>
     </div>
   );
   if (perf.error) return <div className="grid gap-4">{head}<ErrorText>{perf.error}</ErrorText></div>;
@@ -249,6 +253,8 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
           {p.upcoming?.[0] && <p className="mt-3 rounded-control border border-primary/40 p-2 text-sm">📌 Próxima data: <b>{p.upcoming[0].title}</b> em {brDate(p.upcoming[0].date)}</p>}
         </Card>
       </div>
+
+      <ChannelsBlock me={me} client={client} perf={p} onSaved={ctx.reload} />
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : "Conta aguardando conexão"} />
@@ -406,7 +412,6 @@ export function ManagementTab({ me, client, ctx }: { me: Me; client: Client; ctx
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{posts.map((x, i) => <PostTile key={x.id} p={x} badge={`#${i + 1}`} />)}</div>
         {ig && <p className="mt-3 text-xs text-muted-foreground">Métricas de cada publicação acumuladas até a última sincronização. Fonte: Instagram (Meta).</p>}
       </Card>
-      <ManualPlatforms staff={staff} client={client} perf={p} onSaved={ctx.reload} />
     </div>
   );
 }
@@ -485,50 +490,6 @@ export function PaidTab({ me, client, ctx }: { me: Me; client: Client; ctx: Retu
         </div>
       </Card>
     </div>
-  );
-}
-
-/* ---------------- Outras plataformas (manual) ---------------- */
-const PLATFORMS: [string, string, [string, string][]][] = [
-  ["tiktok", "TikTok", [["followers", "Seguidores"], ["posts", "Posts"], ["views", "Visualizações"], ["interactions", "Interações"]]],
-  ["youtube", "YouTube", [["followers", "Inscritos"], ["posts", "Vídeos"], ["views", "Visualizações"]]],
-  ["googleAds", "Google Ads", [["spend", "Investimento (R$)"], ["clicks", "Cliques"], ["leads", "Conversões"]]],
-  ["google", "Perfil no Google", [["views", "Visualizações"], ["clicks", "Ligações/rotas/site"]]],
-  ["site", "Site / vendas", [["views", "Visitas"], ["leads", "Leads"], ["sales", "Vendas"]]],
-];
-function ManualPlatforms({ staff, client, perf, onSaved }: { staff: boolean; client: Client; perf: Performance; onSaved: () => void }) {
-  const manual = perf.report?.manual ?? {};
-  const [m, setM] = useState<Record<string, Record<string, any>>>(manual);
-  const [editing, setEditing] = useState(false);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => setM(manual), [perf]);
-  const filled = PLATFORMS.filter(([k]) => manual[k] && Object.keys(manual[k]).length);
-  if (!staff && !filled.length) return null;
-  return (
-    <Card>
-      <div className="flex items-center justify-between"><p className="eyebrow">🌐 Outras plataformas</p>{staff && <Button small variant="ghost" onClick={() => setEditing(!editing)}>{editing ? "Fechar" : "Lançar números"}</Button>}</div>
-      <p className="mt-1 text-xs text-muted-foreground">Fonte: lançamento manual da equipe (sem conexão automática).</p>
-      {!editing && (
-        <div className="mt-3 grid gap-3 sm:grid-cols-2">
-          {filled.length === 0 && <p className="text-sm text-muted-foreground">Nenhum número lançado para este período.</p>}
-          {filled.map(([k, label, fields]) => (
-            <div key={k}><p className="text-sm font-semibold">{label}</p>
-              <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm">{fields.filter(([f]) => manual[k][f] !== undefined).map(([f, l]) => <span key={f}><span className="text-muted-foreground">{l}:</span> <b className="tabular-nums">{f === "spend" ? brl(manual[k][f]) : nf(manual[k][f])}</b></span>)}</div>
-            </div>
-          ))}
-        </div>
-      )}
-      {editing && (
-        <div className="mt-3 grid gap-4">
-          {PLATFORMS.map(([k, label, fields]) => (
-            <div key={k}><p className="text-sm font-semibold">{label}</p>
-              <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-4">{fields.map(([f, l]) => <Field key={f} label={l} type="number" value={m[k]?.[f] !== undefined ? String(m[k][f]) : ""} onChange={(v) => setM({ ...m, [k]: { ...(m[k] ?? {}), [f]: v } })} />)}</div>
-            </div>
-          ))}
-          <div className="flex justify-end"><Button disabled={busy} onClick={async () => { setBusy(true); try { await api.saveReport(client._id, { de: perf.de, ate: perf.ate, manual: m }); setEditing(false); onSaved(); } finally { setBusy(false); } }}>{busy ? "Salvando…" : "Salvar"}</Button></div>
-        </div>
-      )}
-    </Card>
   );
 }
 

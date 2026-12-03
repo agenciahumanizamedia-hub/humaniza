@@ -117,8 +117,8 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
   });
 });
 
-const PLATFORMS = ["tiktok", "youtube", "googleAds", "google", "site"];
-const NUM_FIELDS = ["followers", "posts", "reach", "views", "interactions", "spend", "clicks", "leads", "sales"];
+const PLATFORMS = ["tiktok", "tiktokAds", "youtube", "googleAds", "google", "site"];
+const NUM_FIELDS = ["followers", "posts", "reach", "views", "interactions", "spend", "clicks", "leads", "sales", "impressions", "users"];
 
 export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);

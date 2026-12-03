@@ -147,3 +147,30 @@
   .pd-nowrap { white-space: nowrap; }
   .pd-pre { white-space: pre-wrap; }
 }
+
+/* ─── Resultados em PDF: imprime só o relatório (portal no fim da página) ─── */
+@media print {
+  body.hz-portal-print > :not(#hz-print-portal) { display: none !important; }
+  .pr-top { margin-bottom: 8mm; }
+  .pr-id { display: flex; gap: 6mm; align-items: center; margin-top: 8mm; }
+  .pr-logo { width: 22mm; height: 22mm; border-radius: 50%; object-fit: contain; border: 1px solid #e5e5e5; flex: none; }
+  .pr-title { font-size: 26pt; font-weight: 800; line-height: 1.1; margin: 1mm 0; }
+  .pr-sum { display: grid; grid-template-columns: repeat(4, 1fr); gap: 3mm; break-inside: avoid; }
+  .pr-sum3 { grid-template-columns: repeat(3, 1fr); }
+  .pr-sum div { border: 1px solid #e2e2e2; border-radius: 3mm; padding: 3.5mm; }
+  .pr-sum span { display: block; font-size: 8.5pt; color: #666; }
+  .pr-sum b { display: block; font-size: 17pt; font-weight: 800; margin: 1mm 0; }
+  .pr-sum small { font-size: 8pt; color: #888; }
+  .pr-cards { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4mm; }
+  .pr-card { border: 1px solid #e2e2e2; border-top: 3px solid var(--brand); border-radius: 3mm; padding: 3.5mm 4mm; break-inside: avoid; }
+  .pr-card-t { font-weight: 800; font-size: 11.5pt; }
+  .pr-stats { display: grid; grid-template-columns: repeat(2, 1fr); gap: 2mm 4mm; margin-top: 2mm; }
+  .pr-stats small { display: block; font-size: 8pt; color: #666; }
+  .pr-stats b { font-size: 12pt; }
+  .pr-src { margin-top: 2mm; font-size: 7.5pt; color: #999; }
+  .pr-best { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4mm; break-inside: avoid; }
+  .pr-best img, .pr-noimg { width: 100%; aspect-ratio: 4 / 5; object-fit: cover; border-radius: 2mm; background: #eee; margin-bottom: 1.5mm; }
+  .pr-best p { font-size: 9.5pt; }
+  .pr-r { text-align: right; white-space: nowrap; }
+  .pr-list { list-style: disc; padding-left: 5mm; }
+}
