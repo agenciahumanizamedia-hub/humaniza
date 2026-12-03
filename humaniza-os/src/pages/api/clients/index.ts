@@ -7,7 +7,7 @@ import { logActivity } from "../../../server/activity";
 import { handle, json, readFields } from "../../../server/http";
 import { HttpError } from "../../../server/access";
 
-const PUBLIC_FIELDS = ["_id", "name", "logoUrl", "coverUrl", "brand", "brandColor", "status", "serviceType", "serviceCustom", "instagram"] as const;
+const PUBLIC_FIELDS = ["_id", "name", "logoUrl", "coverUrl", "brand", "brandColor", "status", "serviceType", "serviceCustom", "instagram", "services"] as const;
 const TEAM_FIELDS = [...PUBLIC_FIELDS, "email", "whatsapp", "driveUrl", "teamEmails", "access", "responsibleName", "responsiblePhone"] as const;
 
 export const GET: APIRoute = handle(async () => {

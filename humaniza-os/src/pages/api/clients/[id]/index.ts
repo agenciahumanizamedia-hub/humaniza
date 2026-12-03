@@ -7,7 +7,7 @@ import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
 
-const CLIENT_VIEW = ["_id", "name", "logoUrl", "coverUrl", "brand", "status", "serviceType", "serviceCustom", "instagram", "responsibleName", "responsiblePhone", "whatsapp", "driveUrl"];
+const CLIENT_VIEW = ["_id", "name", "logoUrl", "coverUrl", "brand", "status", "serviceType", "serviceCustom", "instagram", "responsibleName", "responsiblePhone", "whatsapp", "driveUrl", "services"];
 const TEAM_VIEW = [...CLIENT_VIEW, "email", "teamEmails", "access", "notes", "integrations"];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;
@@ -53,6 +53,10 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
       if (k in b) changes[k] = k === "email" ? str(b[k], 200).toLowerCase() : str(b[k], k === "notes" ? 4000 : 300);
     }
     if ("driveUrl" in b) changes.driveUrl = url(b.driveUrl);
+    if ("services" in b && Array.isArray(b.services)) {
+      const ok = ["instagram", "tiktok", "youtube", "metaAds", "googleAds", "tiktokAds", "site", "google"];
+      changes.services = [...new Set(b.services.map((x: any) => String(x)))].filter((x) => ok.includes(x as string));
+    }
     if ("teamEmails" in b && Array.isArray(b.teamEmails))
       changes.teamEmails = b.teamEmails.map((e: any) => str(e, 200).toLowerCase()).filter((e: string) => e.includes("@")).slice(0, 30);
     if (changes.name === "") throw new HttpError(400, "O nome do cliente não pode ficar vazio.");

@@ -21,7 +21,7 @@ export interface Client {
   _id: string; name: string; status: string | null; serviceType: string | null; serviceCustom?: string | null; instagram: string | null;
   brandColor?: string | null; logoUrl?: string | null; coverUrl?: string | null; brand?: Brand | null; email?: string | null;
   whatsapp?: string | null; driveUrl?: string | null; teamEmails?: string[] | null; access?: string | null; notes?: string | null;
-  responsibleName?: string | null; responsiblePhone?: string | null;
+  responsibleName?: string | null; responsiblePhone?: string | null; services?: string[] | null;
   integrations?: { igUserId?: string; igUsername?: string; pageId?: string; adAccountId?: string; adAccountName?: string; adFilter?: string } | null;
 }
 export interface User { _id: string; name: string; email: string; role: Role; clientId: string | null; jobTitle: string; permission: string; active: boolean; passwordSetAt?: string; modules?: TeamModule[]; clientIds?: string[] }

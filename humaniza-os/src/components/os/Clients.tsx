@@ -7,7 +7,8 @@ import {
 } from "./ui";
 import { ProjectList } from "./Projects";
 import { MonthCalendar } from "./Calendar";
-import { ManagementTab, MetaConnections, PaidTab, PerformanceOverview, SyncButton, usePerformance } from "./Performance";
+import { ManagementTab, MetaConnections, PaidTab, PerformanceOverview, SyncButton, usePerformance, ManualTab } from "./Performance";
+import { ServicesPicker, clientServices, DEFAULT_SERVICES } from "./Channels";
 import { PlannerTab } from "./Planner";
 import { PautaTab } from "./Pauta";
 
@@ -94,7 +95,7 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: (id: stri
   );
 }
 
-type Tab = "visao" | "gerenciamento" | "trafego" | "datas" | "proximos" | "projetos" | "calendario" | "identidade" | "dados";
+type Tab = "visao" | "gerenciamento" | "tiktok" | "site" | "trafego" | "datas" | "proximos" | "projetos" | "calendario" | "identidade" | "dados";
 
 export function ClientPage({ me, id, go }: { me: Me; id: string; go: (p: string) => void }) {
   const { data: c, error, reload } = useLoad(() => api.client(id), [id]);
@@ -125,9 +126,15 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
     projetos: !team || can(me, "projetos"),
     pauta: !team || can(me, "pauta"),
   };
+  const svc = clientServices(c);
   const tabs: [Tab, string][] = ([
     ["visao", "Visão geral"],
-    ...(sees.resultados ? [["gerenciamento", "Gerenciamento"], ["trafego", "Tráfego pago"]] : []),
+    ...(sees.resultados ? ([
+      ...(svc.has("instagram") || svc.has("youtube") ? [["gerenciamento", "Gerenciamento"]] : []),
+      ...(svc.has("tiktok") ? [["tiktok", "TikTok"]] : []),
+      ...(svc.has("metaAds") || svc.has("googleAds") || svc.has("tiktokAds") ? [["trafego", "Tráfego pago"]] : []),
+      ...(svc.has("site") || svc.has("google") ? [["site", "Site e Google"]] : []),
+    ] as [Tab, string][]) : []),
     ...(sees.calendario ? [["datas", "Datas e campanhas"]] : []),
     ...(staff && sees.pauta ? [["proximos", "✨ Próximos conteúdos"]] : []),
     ...(sees.projetos ? [["projetos", "Projetos e roteiros"]] : []),
@@ -181,6 +188,8 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
       )}
       {tab === "gerenciamento" && sees.resultados && <ManagementTab me={me} client={c} ctx={perf} />}
       {tab === "trafego" && sees.resultados && <PaidTab me={me} client={c} ctx={perf} />}
+      {tab === "tiktok" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["tiktok"]} />}
+      {tab === "site" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["site", "google"].filter((k) => svc.has(k))} />}
       {connect && me.role === "admin" && <MetaConnections client={c} onClose={() => setConnect(false)} onDone={() => { setConnect(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {tab === "datas" && sees.calendario && <PlannerTab me={me} client={c} />}
       {tab === "proximos" && staff && sees.pauta && <PautaTab me={me} client={c} go={go} />}
@@ -391,6 +400,7 @@ function ClientData({ client, onSaved }: { client: Client; onSaved: () => void }
     instagram: client.instagram ?? "", responsibleName: client.responsibleName ?? "", whatsapp: client.whatsapp ?? "", driveUrl: client.driveUrl ?? "", notes: client.notes ?? "",
   });
   const [teamEmails, setTeam] = useState<string[]>(client.teamEmails ?? []);
+  const [services, setServices] = useState<string[]>(client.services?.length ? client.services : DEFAULT_SERVICES);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof typeof f) => (v: string) => setF({ ...f, [k]: v });
@@ -410,6 +420,11 @@ function ClientData({ client, onSaved }: { client: Client; onSaved: () => void }
           <Field label="Pasta do Drive (link)" value={f.driveUrl} onChange={set("driveUrl")} />
           <div className="sm:col-span-2"><Area label="Observação interna (o cliente não vê)" value={f.notes} onChange={set("notes")} rows={4} /></div>
         </div>
+        <div className="mt-5 rounded-control border border-primary/40 bg-primary/5 p-3">
+          <p className="font-bold">Serviços contratados</p>
+          <p className="mb-3 text-xs text-muted-foreground">Marque o que este cliente contratou. As abas, a visão geral e o PDF mostram só esses canais. Depois clique em “Salvar dados”.</p>
+          <ServicesPicker value={services} onChange={setServices} />
+        </div>
       </Card>
       <Card>
         <h2 className="text-lg font-bold">Equipe que atende</h2>
@@ -427,7 +442,7 @@ function ClientData({ client, onSaved }: { client: Client; onSaved: () => void }
         <div className="mt-4 flex justify-end">
           <Button disabled={busy} onClick={async () => {
             setBusy(true); setErr("");
-            try { await api.updateClient(client._id, { ...f, teamEmails } as any); onSaved(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
+            try { await api.updateClient(client._id, { ...f, teamEmails, services } as any); onSaved(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
           }}>{busy ? "Salvando…" : "Salvar dados"}</Button>
         </div>
       </Card>

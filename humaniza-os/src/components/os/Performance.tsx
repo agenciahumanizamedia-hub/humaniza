@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, type AiAnalysis, type Client, type Me, type MetaStatus, type Performance, type Post, type Suggestion2 } from "./api";
 import { Area, Button, Card, ErrorText, Field, Modal, Pill, Select, Skeleton, brDate, useLoad, useToast } from "./ui";
 import { AdsFunnel, BestTime, CountUp, Countdown, FormatDonut, PeriodFeed, ProductionSpotlight, Ring, Sparkline, Spotlight } from "./Visuals";
-import { ChannelsBlock, PrintResultsButton } from "./Channels";
+import { ChannelsBlock, ManualChannelPanel, PrintResultsButton, clientServices } from "./Channels";
 
 /* ---------------- formatação ---------------- */
 const nf = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? null : v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -211,6 +211,7 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
   const curSeries = metric === "spend" ? ads?.series ?? [] : ig?.series ?? [];
   const prevSeries = metric === "spend" ? pads?.series ?? [] : pig?.series ?? [];
   const brand = client.brand?.colors?.[0]?.hex || "#5B56FF";
+  const svcO = clientServices(client);
   const approved = del.items.filter((d) => d.clientApproval === "Aprovado" || ["Aprovado", "Agendado", "Postado"].includes(d.status)).length;
   const igSeries = (k: string) => (ig?.series ?? []).map((r: any) => (typeof r[k] === "number" ? r[k] : null));
   const bestCampaign = ads ? [...ads.campaigns].filter((x) => x.costPerResult !== null).sort((x, y) => x.costPerResult! - y.costPerResult!)[0] : undefined;
@@ -256,6 +257,7 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
 
       <ChannelsBlock me={me} client={client} perf={p} onSaved={ctx.reload} />
 
+      {(svcO.has("instagram") || svcO.has("metaAds")) && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
         <Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : "Conta aguardando conexão"} />
         <Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} fmt={(v) => nf(v)!} spark={igSeries("reach")} source="Instagram (Meta)" hint="Média de contas alcançadas por dia no período" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
@@ -275,6 +277,7 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
         <EvolutionChart title={def.label} dates={curSeries.map((r: any) => r.date)} points={curSeries.map(def.get)} prevPoints={prevSeries.map(def.get)} format={def.fmt} />
         <Coverage c={metric === "spend" ? ads?.coverage : ig?.coverage} />
       </Card>
+      </>}
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card className="hz-rise">
@@ -297,8 +300,10 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
       </Card>
 
       <div className="flex flex-wrap gap-2">
-        <Button variant="ghost" onClick={() => goTab("gerenciamento")}>📱 Gerenciamento</Button>
-        <Button variant="ghost" onClick={() => goTab("trafego")}>📣 Tráfego pago</Button>
+        {(svcO.has("instagram") || svcO.has("youtube")) && <Button variant="ghost" onClick={() => goTab("gerenciamento")}>📱 Gerenciamento</Button>}
+        {svcO.has("tiktok") && <Button variant="ghost" onClick={() => goTab("tiktok")}>🎵 TikTok</Button>}
+        {(svcO.has("metaAds") || svcO.has("googleAds") || svcO.has("tiktokAds")) && <Button variant="ghost" onClick={() => goTab("trafego")}>📣 Tráfego pago</Button>}
+        {(svcO.has("site") || svcO.has("google")) && <Button variant="ghost" onClick={() => goTab("site")}>🌐 Site e Google</Button>}
         <Button variant="ghost" onClick={() => goTab("datas")}>📌 Datas e campanhas</Button>
       </div>
       <Review me={me} client={client} perf={p} onSaved={ctx.reload} />
@@ -330,7 +335,7 @@ const RANKS: { key: keyof Post | "engagementRate"; label: string }[] = [
 ];
 const TYPE_PT: Record<string, string> = { roteiro: "Reels / Roteiro", carrossel: "Carrossel", estatico: "Estático" };
 
-export function ManagementTab({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
+function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
   const staff = me.role !== "client";
   const { perf, period, setPeriod } = ctx;
   const p = perf.data;
@@ -432,16 +437,11 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 }
 
 /* ---------------- Tráfego pago ---------------- */
-export function PaidTab({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
+function MetaPaid({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
   const staff = me.role !== "client";
-  const { perf, period, setPeriod } = ctx;
+  const { perf } = ctx;
   const p = perf.data;
-  const head = (
-    <div className="flex flex-wrap items-end justify-between gap-3">
-      <PeriodBar period={period} onChange={setPeriod} publishedOnly={staff ? undefined : ctx.published} />
-      {p && <ConnectionChips perf={p} staff={staff} />}
-    </div>
-  );
+  const head = null;
   if (perf.error) return <div className="grid gap-4">{head}<ErrorText>{perf.error}</ErrorText></div>;
   if (!p) return <div className="grid gap-4">{head}<Skeleton rows={2} /></div>;
   if (!staff && !p.published) return <div className="grid gap-4">{head}<Card><p className="text-sm text-muted-foreground">{p.message}</p></Card></div>;
@@ -489,6 +489,68 @@ export function PaidTab({ me, client, ctx }: { me: Me; client: Client; ctx: Retu
           {!ads.campaigns.length && <p className="p-2 text-sm text-muted-foreground">Sem dados no período.</p>}
         </div>
       </Card>
+    </div>
+  );
+}
+
+
+/* ---------------- abas por serviço contratado ---------------- */
+function PeriodHead({ me, ctx }: { me: Me; ctx: ReturnType<typeof usePerformance> }) {
+  const staff = me.role !== "client";
+  const { perf, period, setPeriod } = ctx;
+  return (
+    <div className="flex flex-wrap items-end justify-between gap-3">
+      <PeriodBar period={period} onChange={setPeriod} publishedOnly={staff ? undefined : ctx.published} />
+      {perf.data && <ConnectionChips perf={perf.data} staff={staff} />}
+    </div>
+  );
+}
+
+/** Gerenciamento: Instagram (automático) e YouTube (lançado), conforme o contratado. */
+export function ManagementTab({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
+  const svc = clientServices(client);
+  const p = ctx.perf.data;
+  return (
+    <div className="grid gap-8">
+      {svc.has("instagram") ? <InstagramManagement me={me} client={client} ctx={ctx} /> : <PeriodHead me={me} ctx={ctx} />}
+      {svc.has("youtube") && p && (me.role !== "client" || p.published) && <ManualChannelPanel me={me} client={client} perf={p} channel="youtube" onSaved={ctx.reload} />}
+    </div>
+  );
+}
+
+/** Tráfego pago: uma seção para cada plataforma contratada (Meta, Google, TikTok). */
+export function PaidTab({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
+  const svc = clientServices(client);
+  const staff = me.role !== "client";
+  const p = ctx.perf.data;
+  const others = ["googleAds", "tiktokAds"].filter((k) => svc.has(k));
+  const multi = (svc.has("metaAds") ? 1 : 0) + others.length > 1;
+  return (
+    <div className="grid gap-6">
+      <PeriodHead me={me} ctx={ctx} />
+      {svc.has("metaAds") && (
+        <section className="grid gap-4">
+          {multi && <h2 className="text-lg font-bold">📣 Anúncios Meta <span className="text-sm font-normal text-muted-foreground">(Facebook e Instagram)</span></h2>}
+          <MetaPaid me={me} client={client} ctx={ctx} />
+        </section>
+      )}
+      {p && (staff || p.published) && others.map((k) => <ManualChannelPanel key={k} me={me} client={client} perf={p} channel={k} onSaved={ctx.reload} />)}
+      {p && !staff && !p.published && !svc.has("metaAds") && <Card><p className="text-sm text-muted-foreground">{p.message}</p></Card>}
+    </div>
+  );
+}
+
+/** Abas de canais lançados à mão (TikTok, Site e Google). */
+export function ManualTab({ me, client, ctx, channels }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance>; channels: string[] }) {
+  const staff = me.role !== "client";
+  const p = ctx.perf.data;
+  return (
+    <div className="grid gap-6">
+      <PeriodHead me={me} ctx={ctx} />
+      {ctx.perf.error && <ErrorText>{ctx.perf.error}</ErrorText>}
+      {!p && !ctx.perf.error && <Skeleton rows={2} />}
+      {p && !staff && !p.published && <Card><p className="text-sm text-muted-foreground">{p.message}</p></Card>}
+      {p && (staff || p.published) && channels.map((k) => <ManualChannelPanel key={k} me={me} client={client} perf={p} channel={k} onSaved={ctx.reload} />)}
     </div>
   );
 }

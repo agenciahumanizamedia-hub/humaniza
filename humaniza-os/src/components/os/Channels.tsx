@@ -9,6 +9,23 @@ import { Button, Card, ErrorText, Field, Modal, brDate } from "./ui";
 const nf = (v: number | null | undefined, d = 0) => (v === null || v === undefined || !Number.isFinite(v) ? null : v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }));
 const brl = (v: number | null | undefined) => (v === null || v === undefined || !Number.isFinite(v) ? null : v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 
+/** Serviços que a Humaniza pode prestar: decidem abas, cartões da visão geral e PDF. */
+export const SERVICES: { key: string; label: string; group: string }[] = [
+  { key: "instagram", label: "Instagram (gerenciamento)", group: "Redes sociais" },
+  { key: "tiktok", label: "TikTok", group: "Redes sociais" },
+  { key: "youtube", label: "YouTube", group: "Redes sociais" },
+  { key: "metaAds", label: "Anúncios Meta (Facebook / Instagram)", group: "Tráfego pago" },
+  { key: "googleAds", label: "Anúncios Google (Google Ads)", group: "Tráfego pago" },
+  { key: "tiktokAds", label: "Anúncios TikTok", group: "Tráfego pago" },
+  { key: "site", label: "Site", group: "Site e Google" },
+  { key: "google", label: "Perfil da empresa no Google", group: "Site e Google" },
+];
+export const DEFAULT_SERVICES = ["instagram", "metaAds"];
+export function clientServices(client: Pick<Client, "services">): Set<string> {
+  const list = Array.isArray(client.services) && client.services.length ? client.services : DEFAULT_SERVICES;
+  return new Set(list);
+}
+
 type FieldDef = [key: string, label: string, money?: boolean];
 export const MANUAL: { key: string; label: string; icon: string; hint: string; fields: FieldDef[]; always: boolean }[] = [
   { key: "googleAds", label: "Anúncios Google", icon: "🔎", hint: "Google Ads → Campanhas, período do mês", always: true,
@@ -34,11 +51,11 @@ function num(m: Record<string, any> | undefined, k: string): number | null {
 }
 
 /** Monta os cartões e o resumo a partir dos dados do período (usado na tela e no PDF). */
-export function buildChannels(perf: Performance, staff: boolean) {
+export function buildChannels(perf: Performance, staff: boolean, svc: Set<string>) {
   const manual = (perf.report?.manual ?? {}) as Record<string, Record<string, number>>;
-  const ig = perf.instagram, ads = perf.ads;
+  const ig = svc.has("instagram") ? perf.instagram : null, ads = svc.has("metaAds") ? perf.ads : null;
   const filled = (k: string) => !!manual[k] && Object.keys(manual[k]).length > 0;
-  const cards: ChannelCard[] = [
+  const cards: ChannelCard[] = ([
     { key: "instagram", icon: "📱", label: "Instagram", source: "Automático · Instagram (Meta)", auto: true, empty: "Conta aguardando conexão",
       stats: ig ? [
         { label: "Seguidores", value: nf(ig.followers) }, { label: "Alcance médio por dia", value: nf(ig.totals.reachDailyAvg) },
@@ -49,9 +66,10 @@ export function buildChannels(perf: Performance, staff: boolean) {
         { label: "Investimento", value: brl(ads.totals.spend) }, { label: "Conversas", value: nf(ads.totals.conversations) },
         { label: "Custo por conversa", value: brl(ads.totals.costPerConversation) }, { label: "Cliques", value: nf(ads.totals.clicks) },
       ] : [] },
-  ];
+  ] as ChannelCard[]).filter((c) => svc.has(c.key));
   for (const p of MANUAL) {
-    if (!filled(p.key) && !(staff && p.always)) continue;
+    if (!svc.has(p.key)) continue;
+    if (!filled(p.key) && !staff) continue;
     cards.push({
       key: p.key, icon: p.icon, label: p.label, source: "Lançado pela equipe", auto: false, empty: staff ? "Clique em “Lançar números” para preencher" : "Sem números neste período",
       stats: filled(p.key) ? p.fields.filter(([f]) => num(manual[p.key], f) !== null).map(([f, l, money]) => ({ label: l.replace(" (R$)", ""), value: money ? brl(num(manual[p.key], f)) : nf(num(manual[p.key], f)) })) : [],
@@ -63,13 +81,19 @@ export function buildChannels(perf: Performance, staff: boolean) {
   const leadParts: [string, number | null][] = [["Meta", ads?.totals.conversations ?? null], ["Google", num(manual.googleAds, "leads")], ["TikTok", num(manual.tiktokAds, "leads")]];
   const viewParts: [string, number | null][] = [["Instagram", ig?.totals.views ?? null], ["TikTok", num(manual.tiktok, "views")], ["YouTube", num(manual.youtube, "views")]];
   const sum = (parts: [string, number | null][]) => { const ok = parts.filter(([, v]) => v !== null) as [string, number][]; return ok.length ? { total: ok.reduce((a, [, v]) => a + v, 0), from: ok.map(([n]) => n).join(" + ") } : null; };
+  for (const parts of [spendParts, leadParts, viewParts]) for (let i = parts.length - 1; i >= 0; i--) {
+    const k = { Meta: "metaAds", Google: "googleAds", TikTok: parts === viewParts ? "tiktok" : "tiktokAds", Instagram: "instagram", YouTube: "youtube" }[parts[i][0]]!;
+    if (!svc.has(k)) parts.splice(i, 1);
+  }
+  const site = svc.has("site") ? num(manual.site, "views") : null;
   const spend = sum(spendParts), leads = sum(leadParts), views = sum(viewParts);
-  const site = num(manual.site, "views");
+  const hasAds = ["metaAds", "googleAds", "tiktokAds"].some((k) => svc.has(k));
+  const hasSocial = ["instagram", "tiktok", "youtube"].some((k) => svc.has(k));
   const summary = [
-    { label: "Investimento em anúncios", value: spend ? brl(spend.total) : null, from: spend?.from ?? "" },
-    { label: "Contatos pelos anúncios", value: leads ? nf(leads.total) : null, from: leads?.from ?? "" },
-    { label: "Visualizações dos conteúdos", value: views ? nf(views.total) : null, from: views?.from ?? "" },
-    { label: "Visitas no site", value: nf(site), from: site !== null ? "Site" : "" },
+    ...(hasAds ? [{ label: "Investimento em anúncios", value: spend ? brl(spend.total) : null, from: spend?.from ?? "" },
+      { label: "Contatos pelos anúncios", value: leads ? nf(leads.total) : null, from: leads?.from ?? "" }] : []),
+    ...(hasSocial ? [{ label: "Visualizações dos conteúdos", value: views ? nf(views.total) : null, from: views?.from ?? "" }] : []),
+    ...(svc.has("site") ? [{ label: "Visitas no site", value: nf(site), from: site !== null ? "Site" : "" }] : []),
   ];
   return { cards, summary };
 }
@@ -77,14 +101,16 @@ export function buildChannels(perf: Performance, staff: boolean) {
 export function ChannelsBlock({ me, client, perf, onSaved }: { me: Me; client: Client; perf: Performance; onSaved: () => void }) {
   const staff = me.role !== "client";
   const [editing, setEditing] = useState(false);
-  const { cards, summary } = buildChannels(perf, staff);
+  const svc = clientServices(client);
+  const { cards, summary } = buildChannels(perf, staff, svc);
+  if (!cards.length) return null;
   return (
     <Card className="hz-rise">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div><p className="eyebrow">Canais do período</p><p className="text-xs text-muted-foreground">Tudo o que a Humaniza cuida, num lugar só</p></div>
         {staff && <Button small variant="ghost" onClick={() => setEditing(true)}>Lançar números</Button>}
       </div>
-      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className={`mt-4 grid grid-cols-2 gap-3 ${summary.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {summary.map((s) => (
           <div key={s.label} className="rounded-control bg-secondary p-3">
             <p className="text-xs text-muted-foreground">{s.label}</p>
@@ -109,12 +135,12 @@ export function ChannelsBlock({ me, client, perf, onSaved }: { me: Me; client: C
           </div>
         ))}
       </div>
-      {editing && <ManualEditor client={client} perf={perf} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}
+      {editing && <ManualEditor client={client} perf={perf} only={MANUAL.filter((m) => svc.has(m.key)).map((m) => m.key)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}
     </Card>
   );
 }
 
-function ManualEditor({ client, perf, onClose, onSaved }: { client: Client; perf: Performance; onClose: () => void; onSaved: () => void }) {
+export function ManualEditor({ client, perf, only, onClose, onSaved }: { client: Client; perf: Performance; only: string[]; onClose: () => void; onSaved: () => void }) {
   const saved = (perf.report?.manual ?? {}) as Record<string, Record<string, number>>;
   const [m, setM] = useState<Record<string, Record<string, string>>>(() =>
     Object.fromEntries(Object.entries(saved).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([f, x]) => [f, String(x)]))])));
@@ -125,7 +151,8 @@ function ManualEditor({ client, perf, onClose, onSaved }: { client: Client; perf
     <Modal wide title={`Lançar números · ${brDate(perf.de)} a ${brDate(perf.ate)}`} onClose={onClose}>
       <div className="grid gap-5">
         <p className="text-sm text-muted-foreground">Preencha só o que esse cliente tem. Os números ficam guardados neste período e aparecem nos cartões da visão geral e no PDF. Campo vazio não aparece para o cliente.</p>
-        {MANUAL.map((p) => (
+        {!only.length && <p className="text-sm">Nenhum canal manual contratado. Marque os serviços em <b>Dados e equipe → Serviços contratados</b>.</p>}
+        {MANUAL.filter((p) => only.includes(p.key)).map((p) => (
           <div key={p.key} className="rounded-control border border-border p-3">
             <p className="font-bold">{p.icon} {p.label}</p>
             <p className="text-xs text-muted-foreground">Onde achar: {p.hint}</p>
@@ -186,9 +213,10 @@ const TYPE_PT: Record<string, string> = { roteiro: "Reels", carrossel: "Carrosse
 
 function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Performance }) {
   const staff = me.role !== "client";
-  const { cards, summary } = buildChannels(perf, false);
+  const svc = clientServices(client);
+  const { cards, summary } = buildChannels(perf, false, svc);
   const color = client.brand?.colors?.[0]?.hex || client.brandColor || "#5B56FF";
-  const ig = perf.instagram, ads = perf.ads, del = perf.delivery;
+  const ig = svc.has("instagram") ? perf.instagram : null, ads = svc.has("metaAds") ? perf.ads : null, del = perf.delivery;
   const best = ig ? [...ig.posts].filter((x) => x.interactions !== null && x.type !== "Story").sort((a, b) => (b.interactions ?? 0) - (a.interactions ?? 0)).slice(0, 3) : [];
   const approved = del ? del.items.filter((d) => d.clientApproval === "Aprovado" || ["Aprovado", "Agendado", "Postado"].includes(d.status)).length : 0;
   const report = perf.report;
@@ -212,12 +240,12 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
         </div>
       </div>
 
-      <section className="pd-section">
+      {summary.length > 0 && <section className="pd-section">
         <H title="Resumo do período" />
         <div className="pr-sum">
           {summary.map((s) => <div key={s.label}><span>{s.label}</span><b>{s.value ?? "—"}</b><small>{s.value ? s.from : "sem dados"}</small></div>)}
         </div>
-      </section>
+      </section>}
 
       <section className="pd-section">
         <H title="Canais" />
@@ -293,6 +321,74 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
       )}
 
       <p className="pd-foot" style={{ marginTop: "8mm" }}>Agência Humaniza · Humaniza Studio · Instagram e anúncios Meta vêm direto das plataformas; os demais canais são lançados pela equipe.</p>
+    </div>
+  );
+}
+
+
+/** Bloco de um canal lançado à mão, usado nas abas TikTok, Site e Tráfego pago. */
+export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }: { me: Me; client: Client; perf: Performance; channel: string; onSaved: () => void; note?: string }) {
+  const staff = me.role !== "client";
+  const [editing, setEditing] = useState(false);
+  const def = MANUAL.find((m) => m.key === channel)!;
+  const data = (perf.report?.manual ?? {})[channel] as Record<string, number> | undefined;
+  const has = !!data && Object.keys(data).length > 0;
+  if (!has && !staff) return (
+    <Card><p className="font-bold">{def.icon} {def.label}</p><p className="mt-2 text-sm text-muted-foreground">Os números deste período ainda não foram lançados.</p></Card>
+  );
+  return (
+    <Card>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><p className="text-lg font-bold">{def.icon} {def.label}</p><p className="text-xs text-muted-foreground">{brDate(perf.de)} a {brDate(perf.ate)} · lançado pela equipe</p></div>
+        {staff && <Button small variant="ghost" onClick={() => setEditing(true)}>{has ? "Editar números" : "Lançar números"}</Button>}
+      </div>
+      <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {def.fields.map(([f, l, money]) => {
+          const v = num(data, f);
+          return (
+            <div key={f} className="rounded-control bg-secondary p-3">
+              <p className="text-xs text-muted-foreground">{l.replace(" (R$)", "")}</p>
+              <p className="mt-1 text-2xl font-extrabold tabular-nums">{v === null ? "—" : money ? brl(v) : nf(v)}</p>
+            </div>
+          );
+        })}
+      </div>
+      {channel === "googleAds" || channel === "tiktokAds" ? (() => {
+        const sp = num(data, "spend"), ld = num(data, "leads"), ck = num(data, "clicks"), im = num(data, "impressions");
+        const extra = [
+          sp !== null && ld ? ["Custo por contato", brl(sp / ld)] : null,
+          sp !== null && ck ? ["Custo por clique", brl(sp / ck)] : null,
+          im && ck !== null ? ["Taxa de cliques (CTR)", `${((ck / im) * 100).toFixed(2).replace(".", ",")}%`] : null,
+        ].filter(Boolean) as [string, string][];
+        return extra.length ? <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">{extra.map(([l, v]) => <span key={l}><span className="text-muted-foreground">{l}:</span> <b>{v}</b></span>)}</p> : null;
+      })() : null}
+      {channel === "site" && (() => {
+        const v = num(data, "views"), ld = num(data, "leads");
+        return v && ld !== null ? <p className="mt-3 text-sm"><span className="text-muted-foreground">Taxa de contato:</span> <b>{((ld / v) * 100).toFixed(1).replace(".", ",")}%</b> das visitas viraram contato</p> : null;
+      })()}
+      <p className="mt-3 text-[11px] text-muted-foreground">{note ?? "Números lançados pela equipe enquanto a conexão automática não está ativa."}{staff ? ` Onde achar: ${def.hint}.` : ""}</p>
+      {editing && <ManualEditor client={client} perf={perf} only={[channel]} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}
+    </Card>
+  );
+}
+
+/** Seleção dos serviços contratados (aba Dados e equipe). */
+export function ServicesPicker({ value, onChange }: { value: string[]; onChange: (v: string[]) => void }) {
+  const groups = [...new Set(SERVICES.map((s) => s.group))];
+  return (
+    <div className="grid gap-3 sm:grid-cols-3">
+      {groups.map((g) => (
+        <div key={g}>
+          <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g}</p>
+          <div className="grid gap-1.5">
+            {SERVICES.filter((s) => s.group === g).map((s) => (
+              <label key={s.key} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={value.includes(s.key)} onChange={(e) => onChange(e.target.checked ? [...value, s.key] : value.filter((x) => x !== s.key))} />{s.label}
+              </label>
+            ))}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
