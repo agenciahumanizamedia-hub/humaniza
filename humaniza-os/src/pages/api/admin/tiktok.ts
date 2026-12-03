@@ -1,6 +1,7 @@
 // GET  /api/admin/tiktok[?contas=1][&cliente=ID] — situação da conexão com o TikTok. Admin.
 // POST /api/admin/tiktok — admin cadastra o app do TikTok for Business ({ appId, secret?, accountAuthUrl? }).
 import type { APIRoute } from "astro";
+import { secureOrigin } from "../../../server/external";
 import { requireAccess, HttpError } from "../../../server/access";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
@@ -16,7 +17,7 @@ export const GET: APIRoute = handle(async (_req, { url }) => {
     adsConnected: !!ads?.data?.accessToken,
     adsSavedAt: ads?.data?.savedAt ?? "",
     account: acct?.data?.refreshToken ? { connected: true, username: acct.data.username ?? "", savedAt: acct.data.savedAt ?? "" } : { connected: false },
-    redirectUri: `${url.origin}/api/tiktok/retorno`,
+    redirectUri: `${secureOrigin(url)}/api/tiktok/retorno`,
   };
   if (url.searchParams.get("contas") === "1" && status.adsConnected) {
     try { status.advertisers = await tiktokAdvertisers(); } catch (e) { status.errors = [(e as Error).message]; }

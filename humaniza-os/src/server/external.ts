@@ -343,3 +343,8 @@ export function aggregateExternal(metrics: Row2[], de: string, ate: string) {
   }
   return out;
 }
+
+/** Endereço público do site sempre em https (atrás do proxy do Wix a requisição chega como http). */
+export function secureOrigin(url: URL) {
+  return /^(localhost|127\.0\.0\.1)/.test(url.host) ? url.origin : `https://${url.host}`;
+}

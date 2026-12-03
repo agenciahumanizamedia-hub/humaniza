@@ -1,5 +1,6 @@
 // GET /api/google/retorno — o Google volta para cá depois do login; troca o código pelo acesso (admin).
 import type { APIRoute } from "astro";
+import { secureOrigin } from "../../../server/external";
 import { requireAccess } from "../../../server/access";
 import { googleExchange } from "../../../server/external";
 import { logActivity } from "../../../server/activity";
@@ -23,7 +24,7 @@ export const GET: APIRoute = async ({ request, url }) => {
     if (url.searchParams.get("error")) return go("cancelado");
     const state = url.searchParams.get("state") ?? "";
     if (!state || state !== readCookie(request, "hz_g_state")) return go("invalido");
-    const r = await googleExchange(url.searchParams.get("code") ?? "", `${url.origin}/api/google/retorno`, access.email);
+    const r = await googleExchange(url.searchParams.get("code") ?? "", `${secureOrigin(url)}/api/google/retorno`, access.email);
     await logActivity(access, { action: "google.connected", description: `${access.name} conectou o Google (${r.email || "conta da agência"}).`, entityType: "settings", entityId: "google", clientId: "" });
     return go("ok");
   } catch (e) {

@@ -2,6 +2,7 @@
 // POST /api/admin/google — admin cadastra o cliente OAuth do Google Cloud ({ clientId, clientSecret,
 //      developerToken?, loginCustomerId? }). Segredos ficam só no servidor e nunca voltam ao navegador.
 import type { APIRoute } from "astro";
+import { secureOrigin } from "../../../server/external";
 import { requireAccess, HttpError } from "../../../server/access";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
@@ -15,7 +16,7 @@ export const GET: APIRoute = handle(async (_req, { url }) => {
     email: auth?.data?.email ?? "",
     savedAt: auth?.data?.savedAt ?? "",
     app: { clientId: app?.data?.clientId ?? "", hasSecret: !!app?.data?.clientSecret, hasDeveloperToken: !!app?.data?.developerToken, loginCustomerId: app?.data?.loginCustomerId ?? "" },
-    redirectUri: `${url.origin}/api/google/retorno`,
+    redirectUri: `${secureOrigin(url)}/api/google/retorno`,
     scopes: GOOGLE_SCOPES,
   };
   if (url.searchParams.get("contas") === "1" && status.connected) status.assets = await googleAssets();
