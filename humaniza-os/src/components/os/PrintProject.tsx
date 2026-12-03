@@ -150,13 +150,13 @@ export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; 
           <SectionHead n={num(++s)} title="Roteiros e conteúdos" client={client.name} period={p.period} sub={`${contents.length} conteúdos, em ordem de postagem`} />
           {ordered.map((c, i) => (
             <article key={c._id} className={`pd-item ${sel.umPorPagina && i > 0 ? "pd-newpage" : ""}`}>
-              <header>
+              <div className="pd-ihead">
                 <span className="pd-num">{i + 1}</span>
                 <div>
                   <p className="pd-meta">{FORMAT_LONG[c.type] ?? c.type} · {c.postDate ? `${brDate(c.postDate)} (${weekday(c.postDate)})` : "sem data definida"}{c.week ? ` · ${c.week}` : ""}</p>
                   <h3>{c.title || "Sem tema"}</h3>
                 </div>
-              </header>
+              </div>
               {fieldsFor(c.type).filter(([k]) => hasText(c.fields?.[k])).map(([k, label]) => (
                 <div key={k} className="pd-field">
                   <p className="pd-label">{label}</p>

@@ -111,7 +111,7 @@ export default function AppShell() {
   const items = NAV[me.role].filter((i) => me.role !== "team" || !NEEDS[i.id] || can(me, NEEDS[i.id]));
   const current = items.find((i) => i.id === active) ?? items[0];
   return (
-    <div className="grid gap-4 lg:grid-cols-[230px_1fr] lg:gap-6">
+    <div className="os-shell grid gap-4 lg:grid-cols-[230px_1fr] lg:gap-6">
       {/* Computador: menu lateral */}
       <aside className="no-print hidden h-fit rounded-lg border border-border bg-card p-4 lg:sticky lg:top-24 lg:block">
         <p className="font-semibold">{me.name}</p>
