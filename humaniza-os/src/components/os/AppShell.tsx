@@ -3,7 +3,7 @@
 // dados permitidos.
 import { useEffect, useState } from "react";
 import { useMember } from "../../hooks/members/useMember";
-import { api, ApiError, can, TEAM_MODULES, type Me, type Role, type TeamModule, type User } from "./api";
+import { api, ApiError, can, isOwner, TEAM_MODULES, type Me, type Role, type TeamModule, type User } from "./api";
 import { Button, Card, Field, Modal, Panel, Pill, Skeleton, useLoad, useRoute } from "./ui";
 import { ClientPage, ClientsList, mainColor } from "./Clients";
 import { ProjectList, ProjectPage } from "./Projects";
@@ -99,7 +99,7 @@ export default function AppShell() {
       case "demandas": return me.role !== "client" && can(me, "demandas") ? <DemandsBoard me={me} /> : null;
       case "equipe": return me.role === "admin" ? <TeamPage go={go} /> : null;
       case "orcamentos": return me.role === "admin" ? <QuotesPage /> : null;
-      case "acessos": return me.role === "admin" ? <AccessView /> : null;
+      case "acessos": return me.role === "admin" ? <AccessView me={me} /> : null;
       case "lixeira": return me.role !== "client" && can(me, "lixeira") ? <TrashPage me={me} /> : null;
       case "historico": return <Timeline />;
       default: return me.role === "client" ? <ClientPage me={me} id={me.clientId!} go={go} /> : <Home me={me} go={go} />;
@@ -303,7 +303,8 @@ function PasswordCard({ name, email, password, onClose }: { name: string; email:
   );
 }
 
-function AccessView() {
+function AccessView({ me }: { me: Me }) {
+  const owner = isOwner(me.email);
   const users = useLoad(api.users);
   const clients = useLoad(api.clients);
   const [form, setForm] = useState({ name: "", email: "", role: "team", clientId: "", jobTitle: "", permission: "Operacional" });
@@ -316,6 +317,9 @@ function AccessView() {
   const [busyRow, setBusyRow] = useState("");
   const [rowMsg, setRowMsg] = useState<{ id: string; text: string; error?: boolean } | null>(null);
   const clientName = (id: string | null) => clients.data?.find((c) => c._id === id)?.name ?? "";
+  // A conta principal mexe em todos; os outros administradores mexem em equipe e clientes (e nos próprios dados).
+  const canEdit = (u: User) => (u.owner ? owner : u.role !== "admin" || owner || u.email === me.email);
+  const canRemove = (u: User) => !u.owner && u.email !== me.email && (u.role !== "admin" || owner);
 
   async function save(e: React.FormEvent) {
     e.preventDefault();
@@ -386,7 +390,7 @@ function AccessView() {
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="mt-1 w-full rounded-control border border-border bg-secondary p-2">
             <option value="team">Equipe</option>
             <option value="client">Cliente</option>
-            <option value="admin">Administrador</option>
+            {owner && <option value="admin">Administrador</option>}
           </select>
         </label>
         {form.role === "client" ? (
@@ -431,7 +435,7 @@ function AccessView() {
           <tbody>
             {users.data?.map((u) => (
               <tr key={u._id} className="border-t border-border align-top">
-                <td className="p-3">{u.name}</td>
+                <td className="p-3">{u.name}{u.owner && <span className="ml-2 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">⭐ Conta principal</span>}{u.email === me.email && !u.owner && <span className="ml-2 text-[10px] text-muted-foreground">(você)</span>}</td>
                 <td className="p-3">{u.email}</td>
                 <td className="p-3">{ROLE_LABEL[u.role] ?? u.role}</td>
                 <td className="p-3">
@@ -445,23 +449,40 @@ function AccessView() {
                 </td>
                 <td className="p-3">
                   <div className="flex flex-wrap gap-2">
-                    {u.role === "team" && <Button small onClick={() => setEditingUser(u)}>Editar acesso</Button>}
-                    <Button small variant={u.active ? "danger" : "green"} disabled={busyRow === u._id}
-                      onClick={async () => {
-                        if (u.active && !window.confirm(`Bloquear o acesso de ${u.name}? A pessoa não entra mais no sistema até você liberar de novo.`)) return;
-                        setBusyRow(u._id);
-                        try { await api.updateUser(u._id, { active: !u.active }); users.reload(); }
-                        catch (err) { setRowMsg({ id: u._id, text: err instanceof Error ? err.message : String(err), error: true }); }
-                        finally { setBusyRow(""); }
-                      }}>
-                      {u.active ? "Bloquear" : "Liberar de novo"}
-                    </Button>
+                    {canEdit(u) && <Button small onClick={() => setEditingUser(u)}>Editar</Button>}
+                    {canRemove(u) && (
+                      <Button small variant={u.active ? "danger" : "green"} disabled={busyRow === u._id}
+                        onClick={async () => {
+                          if (u.active && !window.confirm(`Bloquear o acesso de ${u.name}? A pessoa não entra mais no sistema até você liberar de novo.`)) return;
+                          setBusyRow(u._id);
+                          try { await api.updateUser(u._id, { active: !u.active }); users.reload(); }
+                          catch (err) { setRowMsg({ id: u._id, text: err instanceof Error ? err.message : String(err), error: true }); }
+                          finally { setBusyRow(""); }
+                        }}>
+                        {u.active ? "Bloquear" : "Liberar de novo"}
+                      </Button>
+                    )}
+                    {canRemove(u) && (
+                      <Button small variant="danger" disabled={busyRow === u._id}
+                        onClick={async () => {
+                          if (!window.confirm(`Excluir o acesso de ${u.name} (${u.email})?\n\nA pessoa sai da lista e não entra mais no sistema. O que ela fez continua no histórico. Se precisar, dá para liberar de novo depois.`)) return;
+                          setBusyRow(u._id);
+                          try { await api.deleteUser(u._id); setMsg(`Acesso de ${u.name} excluído.`); users.reload(); }
+                          catch (err) { setRowMsg({ id: u._id, text: err instanceof Error ? err.message : String(err), error: true }); }
+                          finally { setBusyRow(""); }
+                        }}>
+                        Excluir
+                      </Button>
+                    )}
+                    {!canEdit(u) && <span className="self-center text-xs text-muted-foreground">{u.owner ? "Só a própria conta principal edita." : "Só a conta principal mexe em administradores."}</span>}
+                    {canEdit(u) && <>
                     <Button small variant="ghost" disabled={busyRow === u._id} onClick={() => reset(u)}>
                       {busyRow === u._id ? "Aguarde…" : "Gerar nova senha"}
                     </Button>
                     <Button small variant="ghost" disabled={busyRow === u._id} onClick={() => emailLink(u)}>
                       Enviar e-mail para criar senha
                     </Button>
+                    </>}
                   </div>
                   {u.passwordSetAt && (
                     <p className="mt-1 text-xs text-muted-foreground">Última senha gerada: {new Date(u.passwordSetAt).toLocaleString("pt-BR")}</p>
@@ -474,7 +495,7 @@ function AccessView() {
         </table>
       </div>
       {editingUser && (
-        <EditTeamAccess user={editingUser} clients={clients.data ?? []} onClose={() => setEditingUser(null)}
+        <EditAccess me={me} user={editingUser} clients={clients.data ?? []} onClose={() => setEditingUser(null)}
           onSaved={() => { setEditingUser(null); users.reload(); }} />
       )}
     </div>
@@ -527,17 +548,28 @@ function TeamAccessPicker({ modules, onModules, clientIds, onClients, clients }:
   );
 }
 
-function EditTeamAccess({ user, clients, onClose, onSaved }: { user: User; clients: { _id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
-  const [modules, setModules] = useState<TeamModule[]>(user.modules ?? TEAM_MODULES.map((m) => m.id));
+function EditAccess({ me, user, clients, onClose, onSaved }: { me: Me; user: User; clients: { _id: string; name: string }[]; onClose: () => void; onSaved: () => void }) {
+  const owner = isOwner(me.email);
+  const self = user.email === me.email;
+  const [name, setName] = useState(user.name ?? "");
+  const [role, setRole] = useState<Role>(user.role);
+  const [clientId, setClientId] = useState(user.clientId ?? "");
+  const [modules, setModules] = useState<TeamModule[]>(user.modules?.length ? user.modules : TEAM_MODULES.map((m) => m.id));
   const [clientIds, setClientIds] = useState<string[]>(user.clientIds ?? []);
   const [jobTitle, setJobTitle] = useState(user.jobTitle ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const roleLocked = !!user.owner || self;
   async function save() {
     setBusy(true);
     setErr("");
     try {
-      await api.updateUser(user._id, { modules, clientIds, jobTitle });
+      await api.updateUser(user._id, {
+        name, jobTitle,
+        ...(roleLocked ? {} : { role }),
+        ...(role === "client" ? { clientId } : {}),
+        ...(role === "team" ? { modules, clientIds } : {}),
+      });
       onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -546,13 +578,40 @@ function EditTeamAccess({ user, clients, onClose, onSaved }: { user: User; clien
     }
   }
   return (
-    <Modal wide title={`Acesso de ${user.name}`} onClose={onClose}>
+    <Modal wide title={`Editar acesso de ${user.name}`} onClose={onClose}>
       <div className="grid gap-4">
-        <Field label="Função (ex.: Editor, Designer)" value={jobTitle} onChange={setJobTitle} />
-        <TeamAccessPicker modules={modules} onModules={setModules} clientIds={clientIds} onClients={setClientIds} clients={clients} />
+        <div className="grid gap-3 sm:grid-cols-2">
+          <Field label="Nome" value={name} onChange={setName} />
+          <label className="text-sm"><span className="text-muted-foreground">E-mail de login</span>
+            <input value={user.email} disabled className="mt-1 w-full rounded-control border border-border bg-secondary/50 p-2 text-muted-foreground" />
+            <span className="mt-1 block text-[11px] text-muted-foreground">Para trocar o e-mail: exclua este acesso e libere de novo com o e-mail novo.</span>
+          </label>
+          <label className="text-sm">
+            Perfil
+            <select value={role} disabled={roleLocked} onChange={(e) => setRole(e.target.value as Role)} className="mt-1 w-full rounded-control border border-border bg-secondary p-2 disabled:opacity-60">
+              <option value="team">Equipe</option>
+              <option value="client">Cliente</option>
+              {(owner || user.role === "admin") && <option value="admin">Administrador</option>}
+            </select>
+            {roleLocked && <span className="mt-1 block text-[11px] text-muted-foreground">{user.owner ? "A conta principal é sempre administrador." : "Você não muda o seu próprio perfil."}</span>}
+          </label>
+          {role === "client" ? (
+            <label className="text-sm">
+              Empresa
+              <select value={clientId} onChange={(e) => setClientId(e.target.value)} className="mt-1 w-full rounded-control border border-border bg-secondary p-2">
+                <option value="">Escolha…</option>
+                {clients.map((c) => <option key={c._id} value={c._id}>{c.name}</option>)}
+              </select>
+            </label>
+          ) : (
+            <Field label="Função (ex.: Sócio, Editor, Designer)" value={jobTitle} onChange={setJobTitle} />
+          )}
+        </div>
+        {role === "team" && <TeamAccessPicker modules={modules} onModules={setModules} clientIds={clientIds} onClients={setClientIds} clients={clients} />}
+        {role === "admin" && <p className="rounded-control bg-secondary p-3 text-xs text-muted-foreground">Administrador vê e mexe em tudo: todos os clientes, orçamentos, acessos e conexões.</p>}
         {err && <p className="text-sm text-destructive">{err}</p>}
         <div className="flex gap-2">
-          <Button onClick={save} disabled={busy}>{busy ? "Salvando…" : "Salvar acesso"}</Button>
+          <Button onClick={save} disabled={busy || !name.trim() || (role === "client" && !clientId)}>{busy ? "Salvando…" : "Salvar"}</Button>
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
         </div>
         <p className="text-xs text-muted-foreground">Vale no próximo carregamento da página da pessoa.</p>

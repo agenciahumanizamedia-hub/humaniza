@@ -25,7 +25,8 @@ export function TeamPage({ go }: { go: (p: string) => void }) {
             <Card key={t._id}>
               <div className="flex items-center gap-3">
                 <span className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-lg font-bold text-white">{t.name.slice(0, 2).toUpperCase()}</span>
-                <div><h2 className="font-bold">{t.name}</h2><p className="text-xs text-muted-foreground">{t.jobTitle || (t.role === "admin" ? "Administrador" : "Equipe")} · {t.email}</p></div>
+                <div className="min-w-0 flex-1"><h2 className="font-bold">{t.name}</h2><p className="truncate text-xs text-muted-foreground">{t.jobTitle || (t.role === "admin" ? "Administrador" : "Equipe")} · {t.email}</p></div>
+                <Button small variant="ghost" onClick={() => go("acessos")}>Editar / excluir</Button>
               </div>
               <div className="mt-4 grid grid-cols-3 gap-2 text-center">
                 <div className="rounded-control bg-secondary p-2"><b className="text-xl">{open.length}</b><p className="text-[11px] text-muted-foreground">abertas</p></div>

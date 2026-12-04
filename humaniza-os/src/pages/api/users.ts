@@ -9,7 +9,7 @@
 import type { APIRoute } from "astro";
 import { members } from "@wix/members";
 import { auth } from "@wix/essentials";
-import { requireAccess, HttpError, cleanModules } from "../../server/access";
+import { requireAccess, HttpError, cleanModules, isOwnerEmail } from "../../server/access";
 import { find, findAll, create, getOne, patch, COLLECTIONS } from "../../server/db";
 import { setTeamClients } from "../../server/team-access";
 import { logActivity } from "../../server/activity";
@@ -35,6 +35,7 @@ export const GET: APIRoute = handle(async () => {
       jobTitle: r.jobTitle ?? "",
       permission: r.permission ?? "",
       active: r.active !== false,
+      owner: isOwnerEmail(r.email),
       passwordSetAt: r.passwordSetAt ?? "",
       modules: r.role === "team" ? cleanModules(r.modules) : [],
       clientIds: r.role === "team" ? clientsOf(r.email) : [],
@@ -56,6 +57,7 @@ export const POST: APIRoute = handle(async (request) => {
   const email = f.email.toLowerCase();
   if (!f.name || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new HttpError(400, "Informe nome e e-mail válidos.");
   if (!["team", "client", "admin"].includes(f.role ?? "")) throw new HttpError(400, "Perfil inválido.");
+  if (f.role === "admin" && !isOwnerEmail(access.email)) throw new HttpError(403, "Só a conta principal da agência cria administradores.");
   if ((await find(COLLECTIONS.users, { email }, { limit: 1 })).length) throw new HttpError(409, "Este e-mail já tem acesso.");
   let clientName = "";
   if (f.role === "client") {

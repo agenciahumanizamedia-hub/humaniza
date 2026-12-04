@@ -35,6 +35,11 @@ export interface Access {
   modules: TeamModule[]; // áreas liberadas (só conta para a equipe; admin tem tudo)
 }
 
+/** Conta principal da agência: a primeira, que pode tudo. Só ela mexe em outros administradores e
+ *  ninguém consegue bloquear, rebaixar ou excluir ela. */
+export const OWNER_EMAIL = "agenciahumanizamedia@gmail.com";
+export const isOwnerEmail = (email: unknown) => String(email ?? "").trim().toLowerCase() === OWNER_EMAIL;
+
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
     super(message);
