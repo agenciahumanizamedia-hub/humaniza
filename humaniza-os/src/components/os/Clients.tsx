@@ -10,6 +10,7 @@ import { MonthCalendar } from "./Calendar";
 import { ManagementTab, MetaConnections, PaidTab, PerformanceOverview, SyncButton, usePerformance, ManualTab } from "./Performance";
 import { ServicesPicker, clientServices, DEFAULT_SERVICES } from "./Channels";
 import { ExternalConnections } from "./Connections";
+import { VisibilityProvider } from "./Visibility";
 import { PlannerTab } from "./Planner";
 import { PautaTab } from "./Pauta";
 
@@ -191,6 +192,7 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
           {me.role === "admin" && <Button small variant="ghost" onClick={() => setConnectExt(true)}>Conexões Google e TikTok</Button>}
         </div>
       )}
+      <VisibilityProvider key={c._id} me={me} client={c}>
       {tab === "visao" && (
         <div className="grid gap-8">
           {sees.resultados && <PerformanceOverview me={me} client={c} ctx={perf} goTab={(t) => setTab(t as Tab)} />}
@@ -201,6 +203,7 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
       {tab === "trafego" && sees.resultados && <PaidTab me={me} client={c} ctx={perf} />}
       {tab === "tiktok" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["tiktok"]} />}
       {tab === "site" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["site", "google"].filter((k) => svc.has(k))} />}
+      </VisibilityProvider>
       {connectExt && me.role === "admin" && <ExternalConnections client={c} onClose={() => setConnectExt(false)} onDone={() => { setConnectExt(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {connect && me.role === "admin" && <MetaConnections client={c} onClose={() => setConnect(false)} onDone={() => { setConnect(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {tab === "datas" && sees.calendario && <PlannerTab me={me} client={c} />}

@@ -21,7 +21,7 @@ export interface Client {
   _id: string; name: string; status: string | null; serviceType: string | null; serviceCustom?: string | null; instagram: string | null;
   brandColor?: string | null; logoUrl?: string | null; coverUrl?: string | null; brand?: Brand | null; email?: string | null;
   whatsapp?: string | null; driveUrl?: string | null; teamEmails?: string[] | null; access?: string | null; notes?: string | null;
-  responsibleName?: string | null; responsiblePhone?: string | null; services?: string[] | null;
+  responsibleName?: string | null; responsiblePhone?: string | null; services?: string[] | null; resultsHidden?: string[] | null;
   integrations?: { igUserId?: string; igUsername?: string; pageId?: string; adAccountId?: string; adAccountName?: string; adFilter?: string;
     googleAdsId?: string; googleAdsName?: string; googleLoginCustomerId?: string; gaPropertyId?: string; gaPropertyName?: string;
     tiktokConnected?: boolean; tiktokUsername?: string; tiktokAdvertiserId?: string; tiktokAdvertiserName?: string } | null;
@@ -192,6 +192,7 @@ export const api = {
   saveAiKey: (apiKey: string) => call<{ ok: true }>("/api/admin/ia", send("POST", { apiKey })),
   syncNow: (clientId: string, full = false) => call<Record<string, unknown>>(`/api/sync?cliente=${clientId}${full ? "&completo=1" : ""}`, send("POST", {})),
   saveMetaApp: (data: { appId: string; appSecret?: string; configId?: string }) => call<{ ok: true }>("/api/admin/meta", send("POST", data)),
+  saveResultsHidden: (clientId: string, hidden: string[]) => call<{ ok: true }>(`/api/clients/${clientId}/visibilidade`, send("PATCH", { hidden })),
   googleStatus: (withAssets = false) => call<GoogleStatus>(`/api/admin/google${withAssets ? "?contas=1" : ""}`),
   saveGoogleApp: (data: { clientId: string; clientSecret?: string; developerToken?: string; loginCustomerId?: string }) => call<{ ok: true }>("/api/admin/google", send("POST", data)),
   tiktokStatus: (clientId: string, withAssets = false) => call<TiktokStatus>(`/api/admin/tiktok?cliente=${clientId}${withAssets ? "&contas=1" : ""}`),

@@ -6,6 +6,7 @@ import { api, type AiAnalysis, type Client, type Me, type MetaStatus, type Perfo
 import { Area, Button, Card, ErrorText, Field, Modal, Pill, Select, Skeleton, brDate, useLoad, useToast } from "./ui";
 import { AdsFunnel, BestTime, CountUp, Countdown, FormatDonut, PeriodFeed, ProductionSpotlight, Ring, Sparkline, Spotlight } from "./Visuals";
 import { ChannelsBlock, ManualChannelPanel, PrintResultsButton, clientServices } from "./Channels";
+import { Show, VisibilityBar, useVis } from "./Visibility";
 
 /* ---------------- formatação ---------------- */
 const nf = (v: number | null | undefined, d = 0) => (v === null || v === undefined ? null : v.toLocaleString("pt-BR", { maximumFractionDigits: d, minimumFractionDigits: d }));
@@ -218,10 +219,11 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
   return (
     <div className="grid gap-6">
       {head}
-      {ig && ig.posts.length ? <Spotlight posts={ig.posts} brand={brand} /> : <ProductionSpotlight items={del.items} brand={brand} />}
+      <VisibilityBar />
+      <Show id="ov.destaque" label="Destaque do período">{ig && ig.posts.length ? <Spotlight posts={ig.posts} brand={brand} /> : <ProductionSpotlight items={del.items} brand={brand} />}</Show>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <Card className="hz-rise">
+        <Show id="ov.entregou" label="O que a Humaniza entregou" className="h-full"><Card className="hz-rise h-full">
           <p className="eyebrow">1 · O que a Humaniza entregou</p>
           <p className="mt-2 text-4xl font-extrabold tabular-nums"><CountUp value={del.total} /><span className="ml-2 text-sm font-semibold text-muted-foreground">conteúdos no período</span></p>
           <div className="mt-4 grid gap-4">
@@ -229,8 +231,8 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
             <Ring value={del.postedInternal} total={del.total} label="Postados" sub={`${del.postedInternal} marcados como postados · Agência Humaniza`} color="#2A9DB0" />
             <p className="rounded-control bg-secondary p-2 text-xs">{ig ? <>📲 <b>{del.confirmedByInstagram}</b> confirmados pelo Instagram</> : "Confirmação pelo Instagram: conta aguardando conexão"}</p>
           </div>
-        </Card>
-        <Card className="hz-rise">
+        </Card></Show>
+        <Show id="ov.resultado" label="O que trouxe resultado" className="h-full"><Card className="hz-rise h-full">
           <p className="eyebrow">2 · O que trouxe resultado</p>
           {best[0] ? (
             <div className="mt-3 grid gap-2">
@@ -242,9 +244,9 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
               ))}
             </div>
           ) : <p className="mt-2 text-sm text-muted-foreground">{ig ? "Sem publicações no período." : "Conecte o Instagram para ver os conteúdos com mais resultado."}</p>}
-          {bestCampaign && <p className="mt-3 rounded-control bg-secondary p-2 text-sm">📣 <b>{bestCampaign.name}</b>: {nf(bestCampaign.results)} {bestCampaign.resultLabel.toLowerCase()} a {brl(bestCampaign.costPerResult)} cada<SourceTag>Gerenciador de Anúncios (Meta)</SourceTag></p>}
-        </Card>
-        <Card className="hz-rise">
+          {bestCampaign && <Show id="ov.melhorCampanha" label="Melhor campanha"><p className="mt-3 rounded-control bg-secondary p-2 pr-14 text-sm">📣 <b>{bestCampaign.name}</b>: {nf(bestCampaign.results)} {bestCampaign.resultLabel.toLowerCase()} a {brl(bestCampaign.costPerResult)} cada<SourceTag>Gerenciador de Anúncios (Meta)</SourceTag></p></Show>}
+        </Card></Show>
+        <Show id="ov.proximo" label="Próximo passo" className="h-full"><Card className="hz-rise h-full">
           <p className="eyebrow">3 · Próximo passo</p>
           <ul className="mt-2 grid gap-2 text-sm">
             {(p.report?.nextSteps ?? []).filter((s) => !s.done).slice(0, 3).map((s, i) => <li key={i} className="rounded-control border-l-2 border-primary bg-secondary/60 p-2">→ {s.text}</li>)}
@@ -252,23 +254,23 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
             {!(p.report?.nextSteps ?? []).length && !steps.length && <li className="text-muted-foreground">{staff ? "Revise as sugestões abaixo e aprove os próximos passos." : "A equipe vai publicar os próximos passos aqui."}</li>}
           </ul>
           {p.upcoming?.[0] && <p className="mt-3 rounded-control border border-primary/40 p-2 text-sm">📌 Próxima data: <b>{p.upcoming[0].title}</b> em {brDate(p.upcoming[0].date)}</p>}
-        </Card>
+        </Card></Show>
       </div>
 
       <ChannelsBlock me={me} client={client} perf={p} onSaved={ctx.reload} />
 
       {(svcO.has("instagram") || svcO.has("metaAds")) && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : "Conta aguardando conexão"} />
-        <Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} fmt={(v) => nf(v)!} spark={igSeries("reach")} source="Instagram (Meta)" hint="Média de contas alcançadas por dia no período" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} fmt={(v) => nf(v)!} spark={igSeries("views")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} fmt={(v) => nf(v)!} spark={igSeries("total_interactions")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Investimento em anúncios" value={ads ? brl(ads.totals.spend) : null} current={ads?.totals.spend} prev={pads?.totals.spend} fmt={(v) => brl(v)!} spark={ads?.series.map((r) => r.spend)} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Conversas pelos anúncios" value={ads ? nf(ads.totals.conversations) : null} current={ads?.totals.conversations} prev={pads?.totals.conversations} fmt={(v) => nf(v)!} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Dado indisponível" : "Conta aguardando conexão"} />
+        <Show id="ig.seguidores" label="Seguidores" className="h-full"><Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} fmt={(v) => nf(v)!} spark={igSeries("reach")} source="Instagram (Meta)" hint="Média de contas alcançadas por dia no período" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} fmt={(v) => nf(v)!} spark={igSeries("views")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} fmt={(v) => nf(v)!} spark={igSeries("total_interactions")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="meta.investimento" label="Investimento em anúncios" className="h-full"><Kpi label="Investimento em anúncios" value={ads ? brl(ads.totals.spend) : null} current={ads?.totals.spend} prev={pads?.totals.spend} fmt={(v) => brl(v)!} spark={ads?.series.map((r) => r.spend)} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="meta.conversas" label="Conversas pelos anúncios" className="h-full"><Kpi label="Conversas pelos anúncios" value={ads ? nf(ads.totals.conversations) : null} current={ads?.totals.conversations} prev={pads?.totals.conversations} fmt={(v) => nf(v)!} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Dado indisponível" : "Conta aguardando conexão"} /></Show>
       </div>
 
-      <Card className="hz-rise">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+      <Show id="ov.evolucao" label="Evolução no período"><Card className="hz-rise">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 pr-10">
           <p className="eyebrow">Evolução no período</p>
           <select value={metric} onChange={(e) => setMetric(e.target.value)} className="rounded-control border border-border bg-secondary p-1.5 text-sm">
             {Object.entries(metricDefs).map(([k, d]) => <option key={k} value={k}>{d.label}</option>)}
@@ -276,28 +278,30 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
         </div>
         <EvolutionChart title={def.label} dates={curSeries.map((r: any) => r.date)} points={curSeries.map(def.get)} prevPoints={prevSeries.map(def.get)} format={def.fmt} />
         <Coverage c={metric === "spend" ? ads?.coverage : ig?.coverage} />
-      </Card>
+      </Card></Show>
       </>}
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Card className="hz-rise">
-          <div className="flex items-center justify-between"><p className="eyebrow">{ig?.posts.length ? "Feed do período" : "Feed planejado do período"}</p><Button small variant="ghost" onClick={() => goTab("gerenciamento")}>Gerenciamento →</Button></div>
+        <Show id="ov.feed" label="Feed do período" className="h-full"><Card className="hz-rise h-full">
+          <div className="flex items-center justify-between pr-10"><p className="eyebrow">{ig?.posts.length ? "Feed do período" : "Feed planejado do período"}</p><Button small variant="ghost" onClick={() => goTab("gerenciamento")}>Gerenciamento →</Button></div>
           <div className="mt-3"><PeriodFeed posts={ig?.posts ?? []} items={del.items} brand={brand} /></div>
           <p className="mt-2 text-center text-[11px] text-muted-foreground">{ig?.posts.length ? "Capas reais · Fonte: Instagram (Meta)" : "Conteúdos da Humaniza com data de postagem no período"}</p>
-        </Card>
+        </Card></Show>
         <Card className="hz-rise">
-          <p className="eyebrow">Mix de formatos entregues</p>
-          <div className="mt-3"><FormatDonut rows={del.byType} /></div>
-          <p className="mt-2 text-[11px] text-muted-foreground">Fonte: Agência Humaniza</p>
-          {ig && ig.posts.length > 0 && (<><p className="eyebrow mt-6">Melhor momento para postar</p><div className="mt-3"><BestTime posts={ig.posts} /></div></>)}
-          {ads && (<><p className="eyebrow mt-6">Funil dos anúncios</p><div className="mt-3"><AdsFunnel impressions={ads.totals.impressions} clicks={ads.totals.clicks} conversations={ads.totals.conversations} /></div></>)}
+          <Show id="ov.mix" label="Mix de formatos">
+            <p className="eyebrow">Mix de formatos entregues</p>
+            <div className="mt-3"><FormatDonut rows={del.byType} /></div>
+            <p className="mt-2 text-[11px] text-muted-foreground">Fonte: Agência Humaniza</p>
+          </Show>
+          {ig && ig.posts.length > 0 && (<Show id="ig.melhorMomento" label="Melhor momento para postar"><p className="eyebrow mt-6">Melhor momento para postar</p><div className="mt-3"><BestTime posts={ig.posts} /></div></Show>)}
+          {ads && (<Show id="meta.funil" label="Funil dos anúncios"><p className="eyebrow mt-6">Funil dos anúncios</p><div className="mt-3"><AdsFunnel impressions={ads.totals.impressions} clicks={ads.totals.clicks} conversations={ads.totals.conversations} /></div></Show>)}
         </Card>
       </div>
 
-      <Card className="hz-rise">
-        <div className="flex items-center justify-between"><p className="eyebrow">Próximas datas</p><Button small variant="ghost" onClick={() => goTab("datas")}>Datas e campanhas →</Button></div>
+      <Show id="ov.datas" label="Próximas datas"><Card className="hz-rise">
+        <div className="flex items-center justify-between pr-10"><p className="eyebrow">Próximas datas</p><Button small variant="ghost" onClick={() => goTab("datas")}>Datas e campanhas →</Button></div>
         <div className="mt-3"><Countdown items={p.upcoming ?? []} /></div>
-      </Card>
+      </Card></Show>
 
       <div className="flex flex-wrap gap-2">
         {(svcO.has("instagram") || svcO.has("youtube")) && <Button variant="ghost" onClick={() => goTab("gerenciamento")}>📱 Gerenciamento</Button>}
@@ -312,6 +316,8 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
 }
 
 function PostTile({ p, badge }: { p: Post; badge?: string }) {
+  const vis = useVis();
+  const hideSaves = !vis.editing && vis.off("ig.salvamentos"), hideShares = !vis.editing && vis.off("ig.compartilhamentos");
   return (
     <a href={p.permalink} target="_blank" rel="noreferrer" className="group overflow-hidden rounded-control border border-border bg-secondary transition hover:border-primary/60">
       <div className="relative aspect-[4/5] bg-black/40">
@@ -321,7 +327,7 @@ function PostTile({ p, badge }: { p: Post; badge?: string }) {
       </div>
       <div className="p-2.5 text-xs">
         <p className="font-semibold">{brDate(p.date)}</p>
-        <p className="text-muted-foreground">👁 {nf(p.reach) ?? "—"} · ❤ {nf(p.likes) ?? "—"} · 💬 {nf(p.comments) ?? "—"} · 🔖 {nf(p.saves) ?? "—"} · ↗ {nf(p.shares) ?? "—"}</p>
+        <p className="text-muted-foreground">👁 {nf(p.reach) ?? "—"} · ❤ {nf(p.likes) ?? "—"} · 💬 {nf(p.comments) ?? "—"} {!hideSaves && <> · 🔖 {nf(p.saves) ?? "—"}</>}{!hideShares && <> · ↗ {nf(p.shares) ?? "—"}</>}</p>
         <p className="mt-1 line-clamp-2">{p.caption || "Sem legenda"}</p>
       </div>
     </a>
@@ -363,7 +369,8 @@ function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx:
   return (
     <div className="grid gap-6">
       {head}
-      <Card>
+      <VisibilityBar />
+      <Show id="ig.entregas" label="Entregas da Humaniza"><Card>
         <p className="eyebrow">Entregas da Humaniza no período</p>
         <div className="mt-3 grid gap-4 md:grid-cols-2">
           <div>
@@ -376,36 +383,36 @@ function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx:
           </div>
         </div>
         <p className="mt-3 text-xs text-muted-foreground">Status internos da Agência Humaniza. Publicações confirmadas pelo Instagram: <b className="text-foreground">{ig ? `${del.confirmedByInstagram} de ${del.total}` : "conta aguardando conexão"}</b>.</p>
-      </Card>
+      </Card></Show>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Kpi label="Publicações no Instagram" value={ig ? nf(ig.posts.filter((x) => x.type !== "Story").length) : null} source="Instagram (Meta)" empty="Conta aguardando conexão" />
-        <Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} />
-        <Kpi label="Salvamentos" value={ig ? nf(ig.totals.saves) : null} current={ig?.totals.saves} prev={pig?.totals.saves} source="Instagram (Meta)" />
-        <Kpi label="Compartilhamentos" value={ig ? nf(ig.totals.shares) : null} current={ig?.totals.shares} prev={pig?.totals.shares} source="Instagram (Meta)" />
-        <Kpi label="Novos seguidores" value={ig ? nf(ig.totals.follows) : null} current={ig?.totals.follows} prev={pig?.totals.follows} source="Instagram (Meta)" />
-        <Kpi label="Visitas ao perfil" value={ig ? nf(ig.totals.profile_views) : null} current={ig?.totals.profile_views} prev={pig?.totals.profile_views} source="Instagram (Meta)" />
+        <Show id="ig.publicacoes" label="Publicações no Instagram" className="h-full"><Kpi label="Publicações no Instagram" value={ig ? nf(ig.posts.filter((x) => x.type !== "Story").length) : null} source="Instagram (Meta)" empty="Conta aguardando conexão" /></Show>
+        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.salvamentos" label="Salvamentos" className="h-full"><Kpi label="Salvamentos" value={ig ? nf(ig.totals.saves) : null} current={ig?.totals.saves} prev={pig?.totals.saves} source="Instagram (Meta)" /></Show>
+        <Show id="ig.compartilhamentos" label="Compartilhamentos" className="h-full"><Kpi label="Compartilhamentos" value={ig ? nf(ig.totals.shares) : null} current={ig?.totals.shares} prev={pig?.totals.shares} source="Instagram (Meta)" /></Show>
+        <Show id="ig.novosSeguidores" label="Novos seguidores" className="h-full"><Kpi label="Novos seguidores" value={ig ? nf(ig.totals.follows) : null} current={ig?.totals.follows} prev={pig?.totals.follows} source="Instagram (Meta)" /></Show>
+        <Show id="ig.visitasPerfil" label="Visitas ao perfil" className="h-full"><Kpi label="Visitas ao perfil" value={ig ? nf(ig.totals.profile_views) : null} current={ig?.totals.profile_views} prev={pig?.totals.profile_views} source="Instagram (Meta)" /></Show>
       </div>
       <Coverage c={ig?.coverage} />
 
       {ig && (
-        <Card>
+        <Show id="ig.lideres" label="Quem liderou em cada objetivo"><Card>
           <p className="eyebrow">Quem liderou em cada objetivo</p>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
             {leaders.map((l) => (
-              <a key={String(l.key)} href={l.top?.permalink || undefined} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-control border border-border p-2 text-sm hover:border-primary/60">
+              <Show key={String(l.key)} id={`ig.lider.${String(l.key)}`} label={`Conteúdo com mais ${l.label.toLowerCase()}`}><a href={l.top?.permalink || undefined} target="_blank" rel="noreferrer" className="flex items-center gap-3 rounded-control border border-border p-2 text-sm hover:border-primary/60">
                 {l.top?.thumb ? <img src={l.top.thumb} alt="" className="h-14 w-11 rounded object-cover" /> : <span className="flex h-14 w-11 items-center justify-center rounded bg-secondary text-xs">—</span>}
                 <span><span className="text-xs text-muted-foreground">{l.label}</span><br />{l.top ? <><b>{l.key === "engagementRate" ? pct(l.top.engagementRate) : nf((l.top as any)[l.key])}</b> · {l.top.type} de {brDate(l.top.date)}</> : <span className="text-muted-foreground">Dado indisponível</span>}</span>
-              </a>
+              </a></Show>
             ))}
           </div>
-        </Card>
+        </Card></Show>
       )}
 
-      <Card>
-        <div className="flex flex-wrap items-center justify-between gap-2">
+      <Show id="ig.lista" label="Publicações do Instagram"><Card>
+        <div className="flex flex-wrap items-center justify-between gap-2 pr-10">
           <p className="eyebrow">Publicações reais do Instagram ({posts.length})</p>
           <div className="flex flex-wrap gap-2">
             <select value={fmtFilter} onChange={(e) => setFmt(e.target.value)} className="rounded-control border border-border bg-secondary p-1.5 text-sm"><option>Todos</option>{types.map((t) => <option key={t}>{t}</option>)}</select>
@@ -416,7 +423,7 @@ function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx:
         {ig && !posts.length && <p className="mt-3 text-sm text-muted-foreground">Sem publicações no período.</p>}
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{posts.map((x, i) => <PostTile key={x.id} p={x} badge={`#${i + 1}`} />)}</div>
         {ig && <p className="mt-3 text-xs text-muted-foreground">Métricas de cada publicação acumuladas até a última sincronização. Fonte: Instagram (Meta).</p>}
-      </Card>
+      </Card></Show>
     </div>
   );
 }
@@ -438,6 +445,7 @@ function Bars({ rows }: { rows: { label: string; value: number }[] }) {
 
 /* ---------------- Tráfego pago ---------------- */
 function MetaPaid({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType<typeof usePerformance> }) {
+  const vis = useVis();
   const staff = me.role !== "client";
   const { perf } = ctx;
   const p = perf.data;
@@ -448,33 +456,34 @@ function MetaPaid({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType
   const ads = p.ads, prev = p.previousAds;
   if (!ads) return <div className="grid gap-4">{head}<Card><p className="text-sm text-muted-foreground">{p.connections?.ads.linked ? "Sem dados no período — a primeira sincronização ainda não terminou." : "Conta de anúncios aguardando conexão."}</p></Card></div>;
   const t = ads.totals;
+  const camps = ads.campaigns.filter((c) => vis.editing || !vis.off(`meta.camp.${c.id}`));
   return (
     <div className="grid gap-6">
       {head}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="Investimento" value={brl(t.spend)} current={t.spend} prev={prev?.totals.spend} source="Gerenciador de Anúncios (Meta)" empty="Sem dados no período" />
-        <Kpi label="Conversas atribuídas" value={nf(t.conversations)} current={t.conversations} prev={prev?.totals.conversations} source="Gerenciador de Anúncios (Meta)" hint="Conversas por mensagem iniciadas (janela de 7 dias)" />
-        <Kpi label="Custo por conversa" value={brl(t.costPerConversation)} current={t.costPerConversation} prev={prev?.totals.costPerConversation} invert source="Gerenciador de Anúncios (Meta)" />
-        <Kpi label="Impressões" value={nf(t.impressions)} current={t.impressions} prev={prev?.totals.impressions} source="Gerenciador de Anúncios (Meta)" />
-        <Kpi label="Cliques no link" value={nf(t.clicks)} current={t.clicks} prev={prev?.totals.clicks} source="Gerenciador de Anúncios (Meta)" />
+        <Show id="meta.investimento" label="Investimento" className="h-full"><Kpi label="Investimento" value={brl(t.spend)} current={t.spend} prev={prev?.totals.spend} source="Gerenciador de Anúncios (Meta)" empty="Sem dados no período" /></Show>
+        <Show id="meta.conversas" label="Conversas atribuídas" className="h-full"><Kpi label="Conversas atribuídas" value={nf(t.conversations)} current={t.conversations} prev={prev?.totals.conversations} source="Gerenciador de Anúncios (Meta)" hint="Conversas por mensagem iniciadas (janela de 7 dias)" /></Show>
+        <Show id="meta.custoConversa" label="Custo por conversa" className="h-full"><Kpi label="Custo por conversa" value={brl(t.costPerConversation)} current={t.costPerConversation} prev={prev?.totals.costPerConversation} invert source="Gerenciador de Anúncios (Meta)" /></Show>
+        <Show id="meta.impressoes" label="Impressões" className="h-full"><Kpi label="Impressões" value={nf(t.impressions)} current={t.impressions} prev={prev?.totals.impressions} source="Gerenciador de Anúncios (Meta)" /></Show>
+        <Show id="meta.cliques" label="Cliques no link" className="h-full"><Kpi label="Cliques no link" value={nf(t.clicks)} current={t.clicks} prev={prev?.totals.clicks} source="Gerenciador de Anúncios (Meta)" /></Show>
       </div>
       <Coverage c={ads.coverage} />
       <div className="grid gap-4 lg:grid-cols-[1fr_1.6fr]">
-        <Card className="hz-rise"><p className="eyebrow">Funil dos anúncios</p><div className="mt-3"><AdsFunnel impressions={t.impressions} clicks={t.clicks} conversations={t.conversations} /></div></Card>
-      <Card className="hz-rise">
+        <Show id="meta.funil" label="Funil dos anúncios" className="h-full"><Card className="hz-rise h-full"><p className="eyebrow">Funil dos anúncios</p><div className="mt-3"><AdsFunnel impressions={t.impressions} clicks={t.clicks} conversations={t.conversations} /></div></Card></Show>
+      <Show id="meta.evolucao" label="Investimento por dia" className="h-full"><Card className="hz-rise h-full">
         <EvolutionChart title="Investimento por dia" dates={ads.series.map((r) => r.date)} points={ads.series.map((r) => r.spend)} prevPoints={prev?.series.map((r) => r.spend)} format={(v) => brl(v)!} />
-      </Card>
+      </Card></Show>
       </div>
-      <Card>
+      <Show id="meta.campanhas" label="Campanhas no período"><Card>
         <p className="eyebrow">Campanhas no período</p>
         <p className="mt-1 text-xs text-muted-foreground">“Resultado” é o que cada campanha foi configurada para buscar no Gerenciador de Anúncios. Resultados de campanhas diferentes não são somados.</p>
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[760px] text-left text-sm">
             <thead className="text-muted-foreground"><tr><th className="p-2">Campanha</th><th className="p-2">O que mede</th><th className="p-2 text-right">Investido</th><th className="p-2 text-right">Resultados</th><th className="p-2 text-right">Custo/resultado</th><th className="p-2 text-right">Conversas</th><th className="p-2 text-right">Custo/conversa</th><th className="p-2 text-right">CTR</th></tr></thead>
             <tbody>
-              {ads.campaigns.map((c) => (
-                <tr key={c.id} className="border-t border-border">
-                  <td className="p-2 font-semibold">{c.name}</td>
+              {camps.map((c) => (
+                <tr key={c.id} className={`border-t border-border ${vis.off(`meta.camp.${c.id}`) ? "opacity-40" : ""}`}>
+                  <td className="p-2 font-semibold"><Show id={`meta.camp.${c.id}`} label={`Campanha ${c.name}`} corner="inline">{c.name}</Show></td>
                   <td className="p-2"><Pill>{c.resultLabel}</Pill></td>
                   <td className="p-2 text-right tabular-nums">{brl(c.spend)}</td>
                   <td className="p-2 text-right tabular-nums">{nf(c.results) ?? <span className="text-muted-foreground">indisponível</span>}</td>
@@ -486,9 +495,9 @@ function MetaPaid({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType
               ))}
             </tbody>
           </table>
-          {!ads.campaigns.length && <p className="p-2 text-sm text-muted-foreground">Sem dados no período.</p>}
+          {!camps.length && <p className="p-2 text-sm text-muted-foreground">Sem dados no período.</p>}
         </div>
-      </Card>
+      </Card></Show>
     </div>
   );
 }
@@ -502,6 +511,7 @@ function PeriodHead({ me, ctx }: { me: Me; ctx: ReturnType<typeof usePerformance
     <div className="flex flex-wrap items-end justify-between gap-3">
       <PeriodBar period={period} onChange={setPeriod} publishedOnly={staff ? undefined : ctx.published} />
       {perf.data && <ConnectionChips perf={perf.data} staff={staff} />}
+      <div className="basis-full"><VisibilityBar /></div>
     </div>
   );
 }

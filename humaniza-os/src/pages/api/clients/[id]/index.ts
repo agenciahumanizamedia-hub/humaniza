@@ -7,7 +7,7 @@ import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str } from "../../../../server/util";
 
-const CLIENT_VIEW = ["_id", "name", "logoUrl", "coverUrl", "brand", "status", "serviceType", "serviceCustom", "instagram", "responsibleName", "responsiblePhone", "whatsapp", "driveUrl", "services"];
+const CLIENT_VIEW = ["_id", "name", "logoUrl", "coverUrl", "brand", "status", "serviceType", "serviceCustom", "instagram", "responsibleName", "responsiblePhone", "whatsapp", "driveUrl", "services", "resultsHidden"];
 const TEAM_VIEW = [...CLIENT_VIEW, "email", "teamEmails", "access", "notes", "integrations"];
 
 const HEX = /^#[0-9a-fA-F]{6}$/;

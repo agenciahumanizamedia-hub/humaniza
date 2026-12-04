@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { api, type Client, type Me, type Performance } from "./api";
 import { Button, Card, ErrorText, Field, Modal, brDate } from "./ui";
+import { Show, useVis } from "./Visibility";
 
 /* Canais do período: Instagram e Anúncios Meta vêm automáticos; Google, site e TikTok
    são lançados pela equipe até a conexão automática existir (mesmo cartão, mesma tela). */
@@ -42,7 +43,7 @@ export const MANUAL: { key: string; label: string; icon: string; hint: string; f
     fields: [["followers", "Inscritos"], ["posts", "Vídeos"], ["views", "Visualizações"]] },
 ];
 
-type Stat = { label: string; value: string | null };
+type Stat = { id: string; label: string; value: string | null };
 type ChannelCard = { key: string; icon: string; label: string; source: string; auto: boolean; empty: string; stats: Stat[] };
 
 function num(m: Record<string, any> | undefined, k: string): number | null {
@@ -72,13 +73,13 @@ export function buildChannels(perf: Performance, staff: boolean, svc: Set<string
   const cards: ChannelCard[] = ([
     { key: "instagram", icon: "📱", label: "Instagram", source: "Automático · Instagram (Meta)", auto: true, empty: "Conta aguardando conexão",
       stats: ig ? [
-        { label: "Seguidores", value: nf(ig.followers) }, { label: "Alcance médio por dia", value: nf(ig.totals.reachDailyAvg) },
-        { label: "Visualizações", value: nf(ig.totals.views) }, { label: "Interações", value: nf(ig.totals.total_interactions) },
+        { id: "ig.seguidores", label: "Seguidores", value: nf(ig.followers) }, { id: "ig.alcance", label: "Alcance médio por dia", value: nf(ig.totals.reachDailyAvg) },
+        { id: "ig.visualizacoes", label: "Visualizações", value: nf(ig.totals.views) }, { id: "ig.interacoes", label: "Interações", value: nf(ig.totals.total_interactions) },
       ] : [] },
     { key: "metaAds", icon: "📣", label: "Anúncios Meta", source: "Automático · Gerenciador de Anúncios", auto: true, empty: perf.connections?.ads.linked ? "Sem dados no período" : "Conta de anúncios aguardando conexão",
       stats: ads ? [
-        { label: "Investimento", value: brl(ads.totals.spend) }, { label: "Conversas", value: nf(ads.totals.conversations) },
-        { label: "Custo por conversa", value: brl(ads.totals.costPerConversation) }, { label: "Cliques", value: nf(ads.totals.clicks) },
+        { id: "meta.investimento", label: "Investimento", value: brl(ads.totals.spend) }, { id: "meta.conversas", label: "Conversas", value: nf(ads.totals.conversations) },
+        { id: "meta.custoConversa", label: "Custo por conversa", value: brl(ads.totals.costPerConversation) }, { id: "meta.cliques", label: "Cliques", value: nf(ads.totals.clicks) },
       ] : [] },
   ] as ChannelCard[]).filter((c) => svc.has(c.key));
   for (const p of MANUAL) {
@@ -88,7 +89,7 @@ export function buildChannels(perf: Performance, staff: boolean, svc: Set<string
     cards.push({
       key: p.key, icon: p.icon, label: p.label, source: cd.source, auto: cd.auto,
       empty: staff ? (cd.linked ? "Conectado · aguardando a primeira sincronização" : "Lance os números ou conecte em “Conexões Google e TikTok”") : "Sem números neste período",
-      stats: cd.data ? p.fields.filter(([f]) => num(cd.data!, f) !== null).map(([f, l, money]) => ({ label: l.replace(" (R$)", ""), value: money ? brl(num(cd.data!, f)) : nf(num(cd.data!, f)) })) : [],
+      stats: cd.data ? p.fields.filter(([f]) => num(cd.data!, f) !== null).map(([f, l, money]) => ({ id: `${p.key}.${f}`, label: l.replace(" (R$)", ""), value: money ? brl(num(cd.data!, f)) : nf(num(cd.data!, f)) })) : [],
     });
   }
 
@@ -106,10 +107,10 @@ export function buildChannels(perf: Performance, staff: boolean, svc: Set<string
   const hasAds = ["metaAds", "googleAds", "tiktokAds"].some((k) => svc.has(k));
   const hasSocial = ["instagram", "tiktok", "youtube"].some((k) => svc.has(k));
   const summary = [
-    ...(hasAds ? [{ label: "Investimento em anúncios", value: spend ? brl(spend.total) : null, from: spend?.from ?? "" },
-      { label: "Contatos pelos anúncios", value: leads ? nf(leads.total) : null, from: leads?.from ?? "" }] : []),
-    ...(hasSocial ? [{ label: "Visualizações dos conteúdos", value: views ? nf(views.total) : null, from: views?.from ?? "" }] : []),
-    ...(svc.has("site") ? [{ label: "Visitas no site", value: nf(site), from: site !== null ? "Site" : "" }] : []),
+    ...(hasAds ? [{ id: "sum.investimento", label: "Investimento em anúncios", value: spend ? brl(spend.total) : null, from: spend?.from ?? "" },
+      { id: "sum.contatos", label: "Contatos pelos anúncios", value: leads ? nf(leads.total) : null, from: leads?.from ?? "" }] : []),
+    ...(hasSocial ? [{ id: "sum.visualizacoes", label: "Visualizações dos conteúdos", value: views ? nf(views.total) : null, from: views?.from ?? "" }] : []),
+    ...(svc.has("site") ? [{ id: "sum.visitas", label: "Visitas no site", value: nf(site), from: site !== null ? "Site" : "" }] : []),
   ];
   return { cards, summary };
 }
@@ -128,27 +129,27 @@ export function ChannelsBlock({ me, client, perf, onSaved }: { me: Me; client: C
       </div>
       <div className={`mt-4 grid grid-cols-2 gap-3 ${summary.length >= 4 ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
         {summary.map((s) => (
-          <div key={s.label} className="rounded-control bg-secondary p-3">
-            <p className="text-xs text-muted-foreground">{s.label}</p>
+          <Show key={s.id} id={s.id} label={s.label} className="h-full"><div className="h-full rounded-control bg-secondary p-3">
+            <p className="pr-8 text-xs text-muted-foreground">{s.label}</p>
             <p className="mt-1 text-2xl font-extrabold tabular-nums">{s.value ?? "—"}</p>
             <p className="text-[11px] text-muted-foreground">{s.value ? s.from : "Sem dados no período"}</p>
-          </div>
+          </div></Show>
         ))}
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {cards.map((c) => (
-          <div key={c.key} className={`rounded-control border p-3 ${c.stats.length ? "border-border" : "border-dashed border-border"}`}>
-            <div className="flex items-center justify-between gap-2">
+          <Show key={c.key} id={`canal.${c.key}`} label={`Cartão ${c.label}`} className="h-full"><div className={`h-full rounded-control border p-3 ${c.stats.length ? "border-border" : "border-dashed border-border"}`}>
+            <div className="flex items-center justify-between gap-2 pr-10">
               <p className="font-bold">{c.icon} {c.label}</p>
               <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${c.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{c.auto ? "Automático" : "Manual"}</span>
             </div>
             {c.stats.length ? (
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
-                {c.stats.map((s) => <div key={s.label}><p className="text-[11px] text-muted-foreground">{s.label}</p><p className="font-bold tabular-nums">{s.value ?? "—"}</p></div>)}
+                {c.stats.map((s) => <Show key={s.id} id={s.id} label={s.label} corner="inline"><span className="inline-block"><span className="block text-[11px] text-muted-foreground">{s.label}</span><span className="font-bold tabular-nums">{s.value ?? "—"}</span></span></Show>)}
               </div>
             ) : <p className="mt-2 text-sm text-muted-foreground">{c.empty}</p>}
             <p className="mt-2 text-[10px] text-muted-foreground">{c.source}</p>
-          </div>
+          </div></Show>
         ))}
       </div>
       {editing && <ManualEditor client={client} perf={perf} only={MANUAL.filter((m) => svc.has(m.key)).map((m) => m.key)} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}
@@ -236,16 +237,20 @@ const TYPE_PT: Record<string, string> = { roteiro: "Reels", carrossel: "Carrosse
 function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Performance }) {
   const staff = me.role !== "client";
   const svc = clientServices(client);
-  const { cards, summary } = buildChannels(perf, false, svc);
+  const vis = useVis();
+  const off = vis.off; // o PDF é para o cliente: o que está oculto não entra
+  const built = buildChannels(perf, false, svc);
+  const summary = built.summary.filter((x) => !off(x.id));
+  const cards = built.cards.filter((c) => !off(`canal.${c.key}`)).map((c) => ({ ...c, stats: c.stats.filter((x) => !off(x.id)) }));
   const color = client.brand?.colors?.[0]?.hex || client.brandColor || "#5B56FF";
-  const ig = svc.has("instagram") ? perf.instagram : null, ads = svc.has("metaAds") ? perf.ads : null, del = perf.delivery;
-  const best = ig ? [...ig.posts].filter((x) => x.interactions !== null && x.type !== "Story").sort((a, b) => (b.interactions ?? 0) - (a.interactions ?? 0)).slice(0, 3) : [];
+  const ig = svc.has("instagram") ? perf.instagram : null, ads = svc.has("metaAds") ? perf.ads : null, del = off("ov.entregou") ? undefined : perf.delivery;
+  const best = ig && !off("ov.resultado") ? [...ig.posts].filter((x) => x.interactions !== null && x.type !== "Story").sort((a, b) => (b.interactions ?? 0) - (a.interactions ?? 0)).slice(0, 3) : [];
   const approved = del ? del.items.filter((d) => d.clientApproval === "Aprovado" || ["Aprovado", "Agendado", "Postado"].includes(d.status)).length : 0;
   const report = perf.report;
   const suggestions = (report?.suggestions ?? []).filter((s) => s.approved);
   const steps = (report?.nextSteps ?? []).filter((s) => !s.done);
-  const upcoming = (perf.upcoming ?? []).filter((u) => staff ? u.visibleToClient !== false : true).slice(0, 6);
-  const campaigns = ads ? [...ads.campaigns].sort((a, b) => b.spend - a.spend) : [];
+  const upcoming = off("ov.datas") ? [] : (perf.upcoming ?? []).filter((u) => staff ? u.visibleToClient !== false : true).slice(0, 6);
+  const campaigns = ads && !off("meta.campanhas") ? [...ads.campaigns].filter((c) => !off(`meta.camp.${c.id}`)).sort((a, b) => b.spend - a.spend) : [];
   let n = 0;
   const H = ({ title }: { title: string }) => <div className="pd-head"><h2><span>{String(++n).padStart(2, "0")}</span>{title}</h2></div>;
   return (
@@ -326,7 +331,7 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
 
       {(["googleAds", "tiktokAds"] as const).filter((k) => svc.has(k)).map((k) => {
         const cd = channelData(perf, k);
-        const list: any[] = cd.auto && Array.isArray(cd.data?.campaigns) ? cd.data!.campaigns : [];
+        const list: any[] = cd.auto && Array.isArray(cd.data?.campaigns) && !off(`${k}.campanhas`) ? cd.data!.campaigns.filter((c: any) => !off(`${k}.camp.${slug(c.name)}`)) : [];
         if (!list.length) return null;
         return (
           <section key={k} className="pd-section">
@@ -364,7 +369,10 @@ function PrintResults({ me, client, perf }: { me: Me; client: Client; perf: Perf
 
 
 /** Bloco de um canal lançado à mão, usado nas abas TikTok, Site e Tráfego pago. */
+const slug = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w]+/g, "-").slice(0, 50);
+
 export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }: { me: Me; client: Client; perf: Performance; channel: string; onSaved: () => void; note?: string }) {
+  const vis = useVis();
   const staff = me.role !== "client";
   const [editing, setEditing] = useState(false);
   const def = MANUAL.find((m) => m.key === channel)!;
@@ -375,7 +383,7 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
   if (!has && !staff) return (
     <Card><p className="font-bold">{def.icon} {def.label}</p><p className="mt-2 text-sm text-muted-foreground">Os números deste período ainda não estão disponíveis.</p></Card>
   );
-  const campaigns: any[] = cd.auto && Array.isArray(data?.campaigns) ? data!.campaigns : [];
+  const campaigns: any[] = (cd.auto && Array.isArray(data?.campaigns) ? data!.campaigns : []).filter((c: any) => vis.editing || !vis.off(`${channel}.camp.${slug(c.name)}`));
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -393,10 +401,10 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
         {def.fields.filter(([f]) => !(cd.auto && channel === "tiktok" && f === "posts")).map(([f, l, money]) => {
           const v = num(data, f);
           return (
-            <div key={f} className="rounded-control bg-secondary p-3">
-              <p className="text-xs text-muted-foreground">{l.replace(" (R$)", "")}</p>
+            <Show key={f} id={`${channel}.${f}`} label={l.replace(" (R$)", "")} className="h-full"><div className="h-full rounded-control bg-secondary p-3">
+              <p className="pr-8 text-xs text-muted-foreground">{l.replace(" (R$)", "")}</p>
               <p className="mt-1 text-2xl font-extrabold tabular-nums">{v === null ? "—" : money ? brl(v) : nf(v, f === "leads" && v % 1 ? 1 : 0)}</p>
-            </div>
+            </div></Show>
           );
         })}
       </div>
@@ -407,22 +415,22 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
           sp !== null && ck ? ["Custo por clique", brl(sp / ck)] : null,
           im && ck !== null ? ["Taxa de cliques (CTR)", `${((ck / im) * 100).toFixed(2).replace(".", ",")}%`] : null,
         ].filter(Boolean) as [string, string][];
-        return extra.length ? <p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 text-sm">{extra.map(([l, v]) => <span key={l}><span className="text-muted-foreground">{l}:</span> <b>{v}</b></span>)}</p> : null;
+        return extra.length ? <Show id={`${channel}.calculos`} label="Custos e taxas"><p className="mt-3 flex flex-wrap gap-x-5 gap-y-1 pr-10 text-sm">{extra.map(([l, v]) => <span key={l}><span className="text-muted-foreground">{l}:</span> <b>{v}</b></span>)}</p></Show> : null;
       })() : null}
       {channel === "site" && (() => {
         const v = num(data, "views"), ld = num(data, "leads");
-        return v && ld !== null ? <p className="mt-3 text-sm"><span className="text-muted-foreground">Taxa de contato:</span> <b>{((ld / v) * 100).toFixed(1).replace(".", ",")}%</b> das visitas viraram contato</p> : null;
+        return v && ld !== null ? <Show id={`${channel}.calculos`} label="Taxa de contato"><p className="mt-3 pr-10 text-sm"><span className="text-muted-foreground">Taxa de contato:</span> <b>{((ld / v) * 100).toFixed(1).replace(".", ",")}%</b> das visitas viraram contato</p></Show> : null;
       })()}
       {campaigns.length > 0 && (
-        <div className="mt-4 overflow-x-auto">
+        <Show id={`${channel}.campanhas`} label="Campanhas no período"><div className="mt-4 overflow-x-auto">
           <p className="eyebrow">Campanhas no período</p>
           <table className="mt-2 w-full min-w-[560px] text-left text-sm">
             <thead className="text-muted-foreground"><tr><th className="p-2">Campanha</th><th className="p-2 text-right">Investido</th><th className="p-2 text-right">Cliques</th><th className="p-2 text-right">Conversões</th><th className="p-2 text-right">Custo/conversão</th></tr></thead>
             <tbody>{campaigns.map((c, i) => (
-              <tr key={i} className="border-t border-border"><td className="p-2 font-semibold">{c.name}</td><td className="p-2 text-right tabular-nums">{brl(c.spend)}</td><td className="p-2 text-right tabular-nums">{nf(c.clicks)}</td><td className="p-2 text-right tabular-nums">{nf(c.leads, c.leads % 1 ? 1 : 0)}</td><td className="p-2 text-right tabular-nums">{c.leads ? brl(c.spend / c.leads) : "—"}</td></tr>
+              <tr key={i} className={`border-t border-border ${vis.off(`${channel}.camp.${slug(c.name)}`) ? "opacity-40" : ""}`}><td className="p-2 font-semibold"><Show id={`${channel}.camp.${slug(c.name)}`} label={`Campanha ${c.name}`} corner="inline">{c.name}</Show></td><td className="p-2 text-right tabular-nums">{brl(c.spend)}</td><td className="p-2 text-right tabular-nums">{nf(c.clicks)}</td><td className="p-2 text-right tabular-nums">{nf(c.leads, c.leads % 1 ? 1 : 0)}</td><td className="p-2 text-right tabular-nums">{c.leads ? brl(c.spend / c.leads) : "—"}</td></tr>
             ))}</tbody>
           </table>
-        </div>
+        </div></Show>
       )}
       <p className="mt-3 text-[11px] text-muted-foreground">
         {cd.auto ? (channel === "site" ? "Contatos = eventos principais marcados no Google Analytics (ex.: clique no WhatsApp, formulário)." : "Números direto da plataforma, atualizados a cada sincronização.")
