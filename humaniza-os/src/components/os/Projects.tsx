@@ -422,7 +422,8 @@ function AskAttention({ me, c, edit, onClose, onDone }: { me: Me; c: Content; ed
     <Modal title={`${edit ? "Editar pedido" : "Pedir atenção"}: ${c.title || "conteúdo"}`} onClose={onClose}>
       <div className="grid gap-3">
         <p className="text-sm text-muted-foreground">A pessoa vê o pedido destacado no roteiro e na página inicial dela. É só interno: o cliente não vê.</p>
-        <Select label="Quem precisa ver" value={to} onChange={setTo} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, ...(team.data ?? []).filter((t) => t.email !== me.email || t.email === edit?.to).map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
+        <Select label="Quem precisa ver" value={to} onChange={(v) => { setTo(v); if (v === me.email && !edit) setAsDemand(true); }} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, { value: me.email, label: "Eu mesmo (lembrete para mim)" }, ...(team.data ?? []).filter((t) => t.email !== me.email).map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
+        {to === me.email && <p className="text-xs text-muted-foreground">Lembrete para você: aparece no roteiro, na sua página inicial e, com a demanda marcada, no seu quadro de Demandas para não esquecer.</p>}
         <Area label="O que precisa olhar ou fazer" value={note} onChange={setNote} rows={3} placeholder="Ex.: Revisar a legenda antes de liberar ao cliente; trocar a referência." />
         <label className="flex items-start gap-2 rounded-control border border-border p-3 text-sm">
           <input type="checkbox" className="mt-1" checked={asDemand} onChange={(e) => setAsDemand(e.target.checked)} />

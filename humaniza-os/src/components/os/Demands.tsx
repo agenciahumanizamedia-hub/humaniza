@@ -101,7 +101,7 @@ function DemandModal({ demand, team, clients, me, onClose, onDone }: {
     title: demand?.title ?? "", description: demand?.description ?? "", clientId: demand?.clientId ?? "", column: demand?.column ?? COLUMNS[0],
     priority: demand?.priority ?? "Média", dueDate: demand?.dueDate ?? "", imageUrl: demand?.imageUrl ?? "", area: demand?.area ?? "",
   });
-  const [assignees, setAssignees] = useState<string[]>(demand?.assignees ?? (me.role === "team" ? [me.email] : []));
+  const [assignees, setAssignees] = useState<string[]>(demand?.assignees ?? [me.email]);
   const [links, setLinks] = useState((demand?.links ?? []).join("\n"));
   const [check, setCheck] = useState(demand?.checklist ?? []);
   const [newItem, setNewItem] = useState("");
