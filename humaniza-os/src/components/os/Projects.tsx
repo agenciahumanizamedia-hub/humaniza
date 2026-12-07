@@ -4,7 +4,7 @@
 import { useMemo, useState } from "react";
 import { api, type Content, type Me, type Project, type ProjectDetail } from "./api";
 import {
-  Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, useLoad, useToast,
+  Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, celebrate, compressImage, drivePreview, useLoad, useToast,
 } from "./ui";
 import { StageBar, mainColor } from "./Clients";
 import { PrintButton, PrintProject, defaultSel, type PrintSel } from "./PrintProject";
@@ -375,11 +375,12 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
           <Button small variant="green" disabled={busy} onClick={() => run(() => api.resolveAttention(c._id, a.id), "Pedido de atenção resolvido.")}>Resolvido</Button>
         </div>
       ))}
+      <Media c={c} />
       {staff && pendingAdjust && (fixing ? (
         <div className="no-print mt-2 grid gap-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-3">
           <Area label="Recado para o cliente (opcional)" value={reply} onChange={setReply} rows={2} placeholder="Ex.: Trocamos a música e encurtamos o gancho." />
           <div className="flex gap-2">
-            <Button small variant="green" disabled={busy} onClick={() => run(() => api.adjustDone(c._id, reply), "Ajuste marcado como feito. O cliente já vê para aprovar de novo.")}>Confirmar ajuste feito</Button>
+            <Button small variant="green" disabled={busy} onClick={() => run(async () => { const r = await api.adjustDone(c._id, reply); celebrate(r.closed ? "Ajustes concluídos! 🎉" : "Ajuste feito! ✔"); }, "Ajuste marcado como feito. O cliente já vê para aprovar de novo.")}>Confirmar ajuste feito</Button>
             <Button small variant="ghost" onClick={() => setFixing(false)}>Cancelar</Button>
           </div>
         </div>
@@ -409,6 +410,8 @@ function AskAttention({ me, c, onClose, onDone }: { me: Me; c: Content; onClose:
   const team = useLoad(api.team);
   const [to, setTo] = useState("");
   const [note, setNote] = useState("");
+  const [asDemand, setAsDemand] = useState(false);
+  const [due, setDue] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const people = (team.data ?? []).filter((t) => t.email !== me.email);
@@ -418,12 +421,17 @@ function AskAttention({ me, c, onClose, onDone }: { me: Me; c: Content; onClose:
         <p className="text-sm text-muted-foreground">A pessoa vê o pedido destacado no roteiro e na página inicial dela. É só interno: o cliente não vê.</p>
         <Select label="Quem precisa ver" value={to} onChange={setTo} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, ...people.map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
         <Area label="O que precisa olhar ou fazer" value={note} onChange={setNote} rows={3} placeholder="Ex.: Revisar a legenda antes de liberar ao cliente; trocar a referência." />
+        <label className="flex items-start gap-2 rounded-control border border-border p-3 text-sm">
+          <input type="checkbox" className="mt-1" checked={asDemand} onChange={(e) => setAsDemand(e.target.checked)} />
+          <span><b>Transformar em demanda</b><br /><span className="text-xs text-muted-foreground">Para trabalho de verdade (refazer, gravar, editar). Entra no quadro de Demandas da pessoa e fecha junto com o pedido. Para algo rápido, deixe desmarcado.</span></span>
+        </label>
+        {asDemand && <Field label="Prazo da demanda" type="date" value={due} onChange={setDue} />}
         <ErrorText>{err || team.error}</ErrorText>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button disabled={busy || !to || !note.trim()} onClick={async () => {
             setBusy(true); setErr("");
-            try { await api.askAttention(c._id, to, note); onDone(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+            try { await api.askAttention(c._id, to, note, asDemand, due); onDone(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
           }}>{busy ? "Enviando…" : "Enviar pedido"}</Button>
         </div>
       </div>
@@ -461,6 +469,7 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
   const [f, setF] = useState<Record<string, string>>({ ...(c.fields ?? {}) });
   const [meta, setMeta] = useState({ type: c.type as string, postDate: c.postDate || "", week: c.week || "", status: c.status || "Em criação", responsible: c.responsible ?? "", driveLink: c.driveLink, referenceLink: c.referenceLink, note: c.note ?? "" });
   const [check, setCheck] = useState(c.checklist ?? []);
+  const [images, setImages] = useState<string[]>(c.images ?? []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof typeof meta) => (v: string) => setMeta({ ...meta, [k]: v });
@@ -484,6 +493,8 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
             <Field label="Link do Drive" value={meta.driveLink} onChange={set("driveLink")} />
             <Field label="Link de referência" value={meta.referenceLink} onChange={set("referenceLink")} />
           </div>
+          <ImagesEditor images={images} onChange={setImages} type={meta.type} />
+          {drivePreview(meta.driveLink) && <DrivePlayer url={meta.driveLink} vertical={meta.type === "roteiro"} />}
           <div>
             <p className="mb-1 text-sm font-semibold">Checklist de produção</p>
             <div className="flex flex-wrap gap-2">
@@ -501,7 +512,11 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
             <div className="flex gap-2"><Button variant="ghost" onClick={onClose}>Fechar</Button>
               <Button disabled={busy} onClick={async () => {
                 setBusy(true); setErr("");
-                try { await api.updateContent(c._id, { ...meta, fields: f, checklist: check }); onChange("Conteúdo salvo."); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+                try {
+                  const r = await api.updateContent(c._id, { ...meta, fields: f, checklist: check, images });
+                  if (r.posted) celebrate("Postado! 🎉"); else if (r.closed) celebrate("Demanda concluída! 🎉");
+                  onChange("Conteúdo salvo.");
+                } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
               }}>{busy ? "Salvando…" : "Salvar"}</Button></div>
           </div>
         </div>
@@ -511,6 +526,7 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
           {fieldsFor(c.type).map(([k, label]) => (
             <div key={k}><p className="mb-1 text-sm font-semibold text-[#c9c7ff]">{label}</p><div className="rounded-control bg-secondary p-3"><RichView html={c.fields?.[k] ?? ""} /></div></div>
           ))}
+          <Media c={c} big />
           {c.referenceLink && <a href={c.referenceLink} target="_blank" rel="noreferrer" className="text-sm text-[#c9c7ff] underline">Ver referência</a>}
           <ClientDecision p={p} c={c} onChange={onChange} />
         </div>
@@ -647,5 +663,95 @@ function MoveProject({ project, fromName, onMoved }: { project: Project; fromNam
         </Modal>
       )}
     </>
+  );
+}
+
+/** Imagens do criativo e vídeo do Drive, para a equipe e o cliente verem e aprovarem. */
+function Media({ c, big }: { c: Content; big?: boolean }) {
+  const [play, setPlay] = useState(false);
+  const imgs = c.images ?? [];
+  const video = drivePreview(c.driveLink);
+  if (!imgs.length && !video) return null;
+  return (
+    <div className="no-print mt-3 grid gap-2">
+      {imgs.length > 0 && (
+        <div className="flex snap-x gap-2 overflow-x-auto pb-1">
+          {imgs.map((u, i) => (
+            <a key={u} href={u} target="_blank" rel="noreferrer" className="relative shrink-0 snap-start" title="Abrir em tamanho grande">
+              <img src={u} alt={`Imagem ${i + 1}`} loading="lazy" className={`${big ? "h-72" : "h-36"} w-auto rounded-control border border-border object-cover`} />
+              {imgs.length > 1 && <span className="absolute left-1.5 top-1.5 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white">{i + 1}/{imgs.length}</span>}
+            </a>
+          ))}
+        </div>
+      )}
+      {video && (play ? <DrivePlayer url={c.driveLink} vertical={c.type === "roteiro"} /> : (
+        <button onClick={() => setPlay(true)} className="w-fit rounded-control border border-border bg-secondary px-3 py-2 text-sm font-semibold hover:border-primary/60">▶ Assistir o vídeo aqui</button>
+      ))}
+    </div>
+  );
+}
+
+function DrivePlayer({ url, vertical }: { url: string; vertical?: boolean }) {
+  const src = drivePreview(url);
+  if (!src) return null;
+  return (
+    <div className="grid gap-1">
+      <div className={`overflow-hidden rounded-control border border-border bg-black ${vertical ? "aspect-[9/16] w-full max-w-[300px]" : "aspect-video w-full max-w-xl"}`}>
+        <iframe src={src} title="Vídeo do Drive" allow="autoplay; fullscreen" allowFullScreen className="h-full w-full" loading="lazy" />
+      </div>
+      <p className="text-[11px] text-muted-foreground">Vídeo do Drive. Se não abrir, o arquivo precisa estar compartilhado como “Qualquer pessoa com o link”.</p>
+    </div>
+  );
+}
+
+/** Equipe sobe as artes (diminuídas antes de subir), muda a ordem e remove. */
+function ImagesEditor({ images, onChange, type }: { images: string[]; onChange: (v: string[]) => void; type: string }) {
+  const [busy, setBusy] = useState("");
+  const [err, setErr] = useState("");
+  const move = (i: number, d: -1 | 1) => { const j = i + d; if (j < 0 || j >= images.length) return; const n = [...images]; [n[i], n[j]] = [n[j], n[i]]; onChange(n); };
+  return (
+    <div className="rounded-control border border-border p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div><p className="text-sm font-semibold">Imagens do criativo {images.length > 0 && <span className="text-muted-foreground">({images.length}/12)</span>}</p>
+          <p className="text-xs text-muted-foreground">{type === "carrossel" ? "Suba os cards na ordem. O cliente passa um por um e aprova aqui." : type === "estatico" ? "Suba a arte para o cliente ver e aprovar aqui." : "Opcional: capa ou frames do Reels. O vídeo fica no Drive (cole o link abaixo)."} As fotos são diminuídas antes de subir.</p></div>
+        <label className={`cursor-pointer rounded-control border border-dashed border-primary/60 bg-primary/10 px-3 py-2 text-sm font-semibold text-[#c9c7ff] hover:bg-primary/20 ${images.length >= 12 ? "pointer-events-none opacity-50" : ""}`}>
+          {busy || "+ Adicionar imagens"}
+          <input type="file" multiple accept="image/png,image/jpeg,image/webp" className="hidden" disabled={!!busy}
+            onChange={async (e) => {
+              const files = [...(e.target.files ?? [])].slice(0, 12 - images.length);
+              e.target.value = "";
+              if (!files.length) return;
+              setErr("");
+              const added: string[] = [];
+              try {
+                for (let i = 0; i < files.length; i++) {
+                  setBusy(`Enviando ${i + 1} de ${files.length}…`);
+                  const small = await compressImage(files[i]);
+                  if (small.size > 8 * 1024 * 1024) throw new Error(`${files[i].name}: imagem muito grande.`);
+                  added.push(await api.upload(small));
+                }
+              } catch (x) { setErr(x instanceof Error ? x.message : String(x)); }
+              finally { if (added.length) onChange([...images, ...added]); setBusy(""); }
+            }} />
+        </label>
+      </div>
+      {images.length > 0 && (
+        <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
+          {images.map((u, i) => (
+            <div key={u} className="relative shrink-0">
+              <img src={u} alt="" className="h-32 w-auto rounded-control border border-border object-cover" />
+              <span className="absolute left-1 top-1 rounded-full bg-black/70 px-1.5 text-[10px] font-bold text-white">{i + 1}</span>
+              <div className="absolute inset-x-1 bottom-1 flex justify-between gap-1">
+                <button type="button" className="rounded bg-black/70 px-1.5 text-xs text-white" onClick={() => move(i, -1)} title="Antes">←</button>
+                <button type="button" className="rounded bg-red-500/80 px-1.5 text-xs text-white" onClick={() => onChange(images.filter((_, j) => j !== i))} title="Remover">✕</button>
+                <button type="button" className="rounded bg-black/70 px-1.5 text-xs text-white" onClick={() => move(i, 1)} title="Depois">→</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
+      <p className="mt-2 text-[11px] text-muted-foreground">As imagens entram no roteiro quando você clicar em “Salvar”.</p>
+    </div>
   );
 }

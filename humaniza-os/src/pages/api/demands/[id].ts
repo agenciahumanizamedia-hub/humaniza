@@ -7,6 +7,7 @@ import { logActivity } from "../../../server/activity";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
 import { loadDemandFor, COLUMNS } from "../../../server/demands";
+import { resolveAttentionFromDemand, AREAS } from "../../../server/auto-demands";
 
 export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);
@@ -19,7 +20,9 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   if ("column" in b) {
     if (!COLUMNS.includes(str(b.column, 40))) throw new HttpError(400, "Coluna inválida.");
     changes.column = str(b.column, 40);
+    if (changes.column !== d.column) changes.doneAt = changes.column === "Concluído" ? new Date().toISOString() : "";
   }
+  if ("area" in b) changes.area = str(b.area, 20) in AREAS ? str(b.area, 20) : "";
   if ("priority" in b && ["Baixa", "Média", "Alta", "Urgente"].includes(str(b.priority, 20))) changes.priority = str(b.priority, 20);
   if ("dueDate" in b) changes.dueDate = /^\d{4}-\d{2}-\d{2}$/.test(str(b.dueDate, 10)) ? str(b.dueDate, 10) : "";
   if ("order" in b && Number.isFinite(Number(b.order))) changes.order = Number(b.order);
@@ -30,10 +33,11 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   if (Array.isArray(b.assignees)) changes.assignees = b.assignees.map((e: any) => str(e, 200).toLowerCase()).filter((e: string) => e.includes("@")).slice(0, 10);
   if (Array.isArray(b.links)) changes.links = b.links.map((l: any) => str(l, 1000)).filter((l: string) => /^https?:\/\//.test(l)).slice(0, 20);
   if ("imageUrl" in b) changes.imageUrl = /^https:\/\//.test(str(b.imageUrl, 1000)) ? str(b.imageUrl, 1000) : "";
-  if (Array.isArray(b.checklist)) changes.checklist = b.checklist.slice(0, 40).map((c: any) => ({ label: str(c?.label, 200), done: !!c?.done })).filter((c: any) => c.label);
+  if (Array.isArray(b.checklist)) changes.checklist = b.checklist.slice(0, 60).map((c: any) => ({ label: str(c?.label, 300), done: !!c?.done, ...(c?.contentId ? { contentId: str(c.contentId, 100), type: str(c.type, 20) } : {}) })).filter((c: any) => c.label);
   if (str(b.comment, 2000))
     changes.comments = [...(d.comments ?? []), { by: access.name, at: new Date().toISOString(), text: str(b.comment, 2000) }].slice(-100);
   await patch(COLLECTIONS.demands, d._id, changes);
+  if (changes.column === "Concluído" && d.column !== "Concluído") await resolveAttentionFromDemand(d, access.name);
   if (changes.column && changes.column !== d.column)
     await logActivity(access, {
       action: "demand.moved",

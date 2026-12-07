@@ -163,6 +163,7 @@ export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; 
                   <RichView html={c.fields?.[k] ?? ""} />
                 </div>
               ))}
+              {(c.images ?? []).length > 0 && <div className="pd-imgs">{(c.images ?? []).map((u) => <img key={u} src={u} alt="" />)}</div>}
               {c.referenceLink && <p className="pd-field pd-muted">Referência: {c.referenceLink}</p>}
             </article>
           ))}

@@ -41,7 +41,7 @@ export interface Content {
   fields: Record<string, string>; postDate: string; week: string; status: string; driveLink: string; referenceLink: string;
   clientApproval: string; clientNote: string; clientActionAt: string; responsible?: string; checklist?: { label: string; done: boolean }[];
   note?: string; source?: string; trashedAt?: string; clientName?: string;
-  attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
+  images?: string[]; attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
 }
 export interface Attention { id: string; to: string; toName: string; by: string; byName: string; note: string; at: string; done?: boolean;
   contentId?: string; projectId?: string; title?: string; type?: string; clientId?: string; clientName?: string }
@@ -59,7 +59,9 @@ export interface Demand {
   _id: string; title: string; description: string; clientId: string; clientName?: string; column: string; priority: string; dueDate: string;
   assignees: string[]; links: string[]; imageUrl: string; order: number; createdBy: string; checklist: { label: string; done: boolean }[];
   comments: { by: string; at: string; text: string }[]; trashedAt: string;
+  kind?: string; area?: string; projectId?: string; contentId?: string; auto?: boolean; doneAt?: string;
 }
+export const AREA_LABEL: Record<string, string> = { reels: "Reels", trafego: "Tráfego pago", criativo: "Criativo e página" };
 export interface Post { id: string; caption: string; type: string; permalink: string; thumb: string; timestamp: string; date: string; likes: number | null; comments: number | null; saves: number | null; shares: number | null; reach: number | null; views: number | null; interactions: number | null; engagementRate: number | null; syncedAt: string }
 export interface ConnState { linked: boolean; label: string; state: "ok" | "pendente" | "erro" | "aguardando"; lastSuccess: string; lastAttempt?: string; message?: string }
 export interface IgAgg { coverage: { days: number; withData: number }; totals: Record<string, number | null>; followers: number | null; profile: { username: string; followers: number; picture: string } | null; series: Record<string, any>[]; posts: Post[] }
@@ -168,16 +170,18 @@ export const api = {
   updateProject: (id: string, data: Record<string, unknown>) => call<{ ok: true }>(`/api/projects/${id}`, send("PATCH", data)),
   moveProject: (id: string, clientId: string) => call<{ ok: true; contents: number; clientId: string }>(`/api/projects/${id}/mover`, send("POST", { clientId })),
   trashProject: (id: string) => call<{ ok: true }>(`/api/projects/${id}`, send("DELETE")),
-  askAttention: (contentId: string, to: string, note: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { to, note })),
+  askAttention: (contentId: string, to: string, note: string, demand = false, dueDate = "") => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { to, note, demand, dueDate })),
+  areas: () => call<{ owners: Record<string, string>; labels: Record<string, string> }>("/api/areas"),
+  saveAreas: (owners: Record<string, string>) => call<{ ok: true }>("/api/areas", send("PUT", owners)),
   resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),
   attentionList: (all = false) => call<Attention[]>(`/api/atencao${all ? "?todos=1" : ""}`),
-  adjustDone: (contentId: string, reply: string) => call<{ ok: true }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
+  adjustDone: (contentId: string, reply: string) => call<{ ok: true; closed: number }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
   decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done"; note?: string; stage?: string; contentId?: string }) =>
     call<{ ok: true }>(`/api/projects/${id}/acao`, send("POST", data)),
   contents: (params: { month?: string; clientId?: string; trash?: boolean }) =>
     call<Content[]>(`/api/contents${q({ month: params.month, clientId: params.clientId, trash: params.trash ? "1" : undefined })}`),
   createContent: (data: { projectId: string; type: string; postDate?: string }) => call<{ _id: string }>("/api/contents", send("POST", data)),
-  updateContent: (id: string, data: Record<string, unknown>) => call<{ ok: true }>(`/api/contents/${id}`, send("PATCH", data)),
+  updateContent: (id: string, data: Record<string, unknown>) => call<{ ok: true; closed?: number; posted?: boolean }>(`/api/contents/${id}`, send("PATCH", data)),
   trashContent: (id: string, mode: "trash" | "restore" | "forever" = "trash") =>
     call<{ ok: true }>(`/api/contents/${id}${mode === "restore" ? "?restaurar=1" : mode === "forever" ? "?definitivo=1" : ""}`, send("DELETE")),
   events: (month?: string) => call<CalEvent[]>(`/api/events${q({ month })}`),

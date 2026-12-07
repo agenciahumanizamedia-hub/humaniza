@@ -8,6 +8,7 @@ export function demandView(d: Row) {
     _id: d._id, title: d.title ?? "", description: d.description ?? "", clientId: d.clientId ?? "", column: d.column ?? COLUMNS[0],
     priority: d.priority ?? "Média", dueDate: d.dueDate ?? "", assignees: d.assignees ?? [], links: d.links ?? [], imageUrl: d.imageUrl ?? "",
     order: d.order ?? 0, createdBy: d.createdBy ?? "", checklist: d.checklist ?? [], comments: d.comments ?? [], trashedAt: d.trashedAt ?? "",
+    kind: d.kind ?? "", area: d.area ?? "", projectId: d.projectId ?? "", contentId: d.contentId ?? "", auto: !!d.auto, doneAt: d.doneAt ?? "",
   };
 }
 

@@ -7,6 +7,7 @@ import { logActivity } from "../../../server/activity";
 import { handle, json } from "../../../server/http";
 import { readJson, str, cleanHtml } from "../../../server/util";
 import { loadContentFor } from "../../../server/projects";
+import { markContentDone } from "../../../server/auto-demands";
 
 const FIELDS = ["tema", "objetivo", "gancho", "desenvolvimento", "slides", "mensagem", "legenda", "cta"];
 const STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado"];
@@ -35,6 +36,7 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
     changes.status = str(b.status, 40);
   }
   if ("responsible" in b) changes.responsible = str(b.responsible, 200);
+  if (Array.isArray(b.images)) changes.images = b.images.map((u: unknown) => str(u, 1000)).filter((u: string) => /^https:\/\//.test(u)).slice(0, 12);
   if ("note" in b) changes.note = str(b.note, 4000);
   if ("driveLink" in b) changes.driveLink = url(b.driveLink);
   if ("referenceLink" in b) changes.referenceLink = url(b.referenceLink);
@@ -42,7 +44,11 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   if (Array.isArray(b.checklist))
     changes.checklist = b.checklist.slice(0, 30).map((c: any) => ({ label: str(c?.label, 120), done: !!c?.done })).filter((c: any) => c.label);
   await patch(COLLECTIONS.contents, content._id, changes);
-  return json({ ok: true });
+  let closed = 0;
+  if (changes.status && changes.status !== content.status && ["Agendado", "Postado"].includes(changes.status)) {
+    try { closed = await markContentDone("producao", { ...content, ...changes }); } catch (e) { console.warn("auto demand", e); }
+  }
+  return json({ ok: true, closed, posted: changes.status === "Postado" && content.status !== "Postado" });
 });
 
 export const DELETE: APIRoute = handle(async (_req, { params, url: u }) => {

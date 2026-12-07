@@ -8,6 +8,8 @@ import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str, historyLine, STAGE_LABEL, type Stage } from "../../../../server/util";
 import { loadProjectFor, contentVisibleToClient } from "../../../../server/projects";
+import { addContentToDemand, markContentDone } from "../../../../server/auto-demands";
+import { find } from "../../../../server/db";
 
 const NEXT: Record<string, [string, string] | null> = {
   strategic: ["productionStatus", "Em desenvolvimento"],
@@ -40,6 +42,11 @@ export const POST: APIRoute = handle(async (request, { params }) => {
       status: decision === "approve" ? "Aprovado" : decision === "adjust" ? "Ajustes" : content.status,
     });
     const text = `${label === "Aprovado" ? "aprovou" : label === "Ajustes" ? "pediu ajuste em" : "sugeriu outra ordem para"} “${content.title || "conteúdo"}”${note ? `: ${note}` : ""}`;
+    const fresh = { ...content, clientApproval: label, clientNote: note, status: decision === "approve" ? "Aprovado" : decision === "adjust" ? "Ajustes" : content.status };
+    try {
+      if (decision === "adjust") await addContentToDemand("ajuste", fresh, access.email);
+      if (decision === "approve") { await markContentDone("ajuste", fresh); await addContentToDemand("producao", fresh, access.email); }
+    } catch (e) { console.warn("auto demand", e); }
     await patch(COLLECTIONS.projects, project._id, { history: [historyLine(who, text), ...(project.history ?? [])].slice(0, 300) });
     await logActivity(access, {
       action: `content.${decision}`,
@@ -73,6 +80,13 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   }
   changes.history = [historyLine(who, text), ...(project.history ?? [])].slice(0, 300);
   await patch(COLLECTIONS.projects, project._id, changes);
+  // Desenvolvimento aprovado de uma vez: os conteúdos vão para as demandas de produção.
+  if (decision === "approve" && stage === "production") {
+    try {
+      const list = (await find(COLLECTIONS.contents, { projectId: project._id }, { limit: 200 })).filter((c) => !c.trashedAt && c.clientApproval !== "Ajustes");
+      for (const c of list) await addContentToDemand("producao", c, access.email);
+    } catch (e) { console.warn("auto demand", e); }
+  }
   await logActivity(access, {
     action: `project.${decision}`,
     description: `${who} ${text} (${project.period}).`,

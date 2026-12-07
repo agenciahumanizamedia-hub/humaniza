@@ -298,3 +298,57 @@ export function shiftMonth(ym: string, delta: number) {
   const d = new Date(y, m - 1 + delta, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
+
+/* ---------- 🎉 comemoração (conclusão de demanda, conteúdo postado) ---------- */
+export function celebrate(message = "Concluído! 🎉") {
+  if (typeof document === "undefined") return;
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return;
+  const box = document.createElement("div");
+  box.setAttribute("aria-hidden", "true");
+  box.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:9999;overflow:hidden";
+  const colors = ["#5B56FF", "#22C55E", "#F59E0B", "#EC4899", "#38BDF8", "#FFFFFF"];
+  for (let i = 0; i < 90; i++) {
+    const p = document.createElement("span");
+    const size = 6 + Math.random() * 7;
+    const x = 50 + (Math.random() - 0.5) * 30;
+    const dx = (Math.random() - 0.5) * 120;
+    const rot = Math.random() * 720;
+    p.style.cssText = `position:absolute;left:${x}vw;top:55vh;width:${size}px;height:${size * 0.45}px;background:${colors[i % colors.length]};border-radius:2px;opacity:1`;
+    p.animate(
+      [{ transform: "translate(0,0) rotate(0deg)", opacity: 1 }, { transform: `translate(${dx}vw,-${40 + Math.random() * 25}vh) rotate(${rot / 2}deg)`, opacity: 1, offset: 0.35 }, { transform: `translate(${dx * 1.3}vw,${45 + Math.random() * 20}vh) rotate(${rot}deg)`, opacity: 0 }],
+      { duration: 1800 + Math.random() * 900, easing: "cubic-bezier(.2,.7,.4,1)", fill: "forwards" },
+    );
+    box.appendChild(p);
+  }
+  const msg = document.createElement("div");
+  msg.textContent = message;
+  msg.style.cssText = "position:absolute;left:50%;top:38%;transform:translate(-50%,-50%);background:#1c1c1c;color:#fff;border:1px solid rgba(255,255,255,.15);padding:14px 22px;border-radius:999px;font-weight:800;font-size:18px;box-shadow:0 10px 40px rgba(0,0,0,.5)";
+  msg.animate([{ opacity: 0, transform: "translate(-50%,-30%) scale(.9)" }, { opacity: 1, transform: "translate(-50%,-50%) scale(1)", offset: 0.15 }, { opacity: 1, offset: 0.8 }, { opacity: 0 }], { duration: 2400, fill: "forwards" });
+  box.appendChild(msg);
+  document.body.appendChild(box);
+  setTimeout(() => box.remove(), 3000);
+}
+
+/** Diminui a foto antes de subir (lado maior até 1600 px, JPEG ~82%): fica leve e não pesa o site. */
+export async function compressImage(file: File, max = 1600, quality = 0.82): Promise<File> {
+  if (!/^image\/(jpeg|png|webp)$/.test(file.type)) return file;
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if (!bmp) return file;
+  const scale = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const w = Math.round(bmp.width * scale), h = Math.round(bmp.height * scale);
+  const canvas = document.createElement("canvas");
+  canvas.width = w; canvas.height = h;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return file;
+  ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, w, h);
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const blob: Blob | null = await new Promise((r) => canvas.toBlob(r, "image/jpeg", quality));
+  if (!blob || blob.size >= file.size) return file;
+  return new File([blob], file.name.replace(/\.\w+$/, "") + ".jpg", { type: "image/jpeg" });
+}
+
+/** Link do Drive de um arquivo → endereço do player do Drive (só funciona com "qualquer pessoa com o link"). */
+export function drivePreview(url: string): string | null {
+  const m = String(url || "").match(/drive\.google\.com\/(?:file\/d\/|open\?id=|uc\?(?:export=\w+&)?id=)([\w-]{20,})/);
+  return m ? `https://drive.google.com/file/d/${m[1]}/preview` : null;
+}

@@ -66,6 +66,7 @@ export function contentView(access: Access, c: Row) {
     clientNote: c.clientNote ?? "",
     clientActionAt: c.clientActionAt ?? "",
     adjustLog: Array.isArray(c.adjustLog) ? c.adjustLog.slice(0, 20) : [],
+    images: Array.isArray(c.images) ? c.images.slice(0, 12) : [],
   };
   if (access.role !== "client") {
     Object.assign(v, { responsible: c.responsible ?? "", checklist: c.checklist ?? [], note: c.note ?? "", source: c.source ?? "", trashedAt: c.trashedAt ?? "",

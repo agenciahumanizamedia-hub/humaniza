@@ -7,6 +7,7 @@ import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str, historyLine } from "../../../../server/util";
 import { loadContentFor } from "../../../../server/projects";
+import { markContentDone } from "../../../../server/auto-demands";
 
 export const POST: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);
@@ -26,5 +27,7 @@ export const POST: APIRoute = handle(async (request, { params }) => {
     description: `${access.name} fez o ajuste pedido em “${title}”${reply ? `: ${reply}` : ""} (${client.name}).`,
     entityType: "content", entityId: content._id, clientId: client._id, visibleToClient: true,
   });
-  return json({ ok: true });
+  let closed = 0;
+  try { closed = await markContentDone("ajuste", content); } catch (e) { console.warn("auto demand", e); }
+  return json({ ok: true, closed });
 });

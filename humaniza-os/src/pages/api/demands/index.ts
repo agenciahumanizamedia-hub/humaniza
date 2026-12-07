@@ -8,11 +8,13 @@ import { logActivity } from "../../../server/activity";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
 import { demandView, COLUMNS } from "../../../server/demands";
+import { archiveOldDemands, getAreaOwners, AREAS } from "../../../server/auto-demands";
 
 export const GET: APIRoute = handle(async (_req, { url }) => {
   const access = await requireAccess(["admin", "team"]);
   const trash = url.searchParams.get("trash") === "1";
   requireModule(access, ...(trash ? (["lixeira"] as const) : (["demandas"] as const)));
+  if (!trash) { try { await archiveOldDemands(); } catch (e) { console.warn("archive demands", e); } }
   const clients = await find(COLLECTIONS.clients, clientFilter(access), { limit: 1000 });
   const ids = new Set(clients.map((c) => c._id));
   let rows = (await findAll(COLLECTIONS.demands)).filter((d) => (trash ? !!d.trashedAt : !d.trashedAt));
@@ -31,11 +33,14 @@ export const POST: APIRoute = handle(async (request) => {
   const clientId = str(b.clientId, 100);
   const client = clientId ? await loadClientFor(access, clientId) : null;
   const column = COLUMNS.includes(str(b.column, 40)) ? str(b.column, 40) : COLUMNS[0];
+  const area = str(b.area, 20) in AREAS ? str(b.area, 20) : "";
+  let assignees: string[] = Array.isArray(b.assignees) ? b.assignees.map((e: any) => str(e, 200).toLowerCase()).filter((e: string) => e.includes("@")).slice(0, 10) : [];
+  if (area && !assignees.length) { const o = (await getAreaOwners())[area as keyof typeof AREAS]; if (o) assignees = [o]; }
   const row = await create(COLLECTIONS.demands, {
     title, description: str(b.description, 4000), clientId: client?._id ?? "", column,
     priority: ["Baixa", "Média", "Alta", "Urgente"].includes(str(b.priority, 20)) ? str(b.priority, 20) : "Média",
     dueDate: /^\d{4}-\d{2}-\d{2}$/.test(str(b.dueDate, 10)) ? str(b.dueDate, 10) : "",
-    assignees: Array.isArray(b.assignees) ? b.assignees.map((e: any) => str(e, 200).toLowerCase()).filter((e: string) => e.includes("@")).slice(0, 10) : [],
+    assignees, area, doneAt: column === "Concluído" ? new Date().toISOString() : "",
     links: [], imageUrl: "", order: Date.now(), createdBy: access.email, trashedAt: "", checklist: [], comments: [],
   });
   await logActivity(access, {
