@@ -43,7 +43,7 @@ export interface Content {
   note?: string; source?: string; trashedAt?: string; clientName?: string;
   images?: string[]; attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
 }
-export interface Attention { id: string; to: string; toName: string; by: string; byName: string; note: string; at: string; done?: boolean;
+export interface Attention { id: string; to: string; toName: string; by: string; byName: string; note: string; at: string; done?: boolean; demandId?: string; dueDate?: string; editedAt?: string; editedBy?: string;
   contentId?: string; projectId?: string; title?: string; type?: string; clientId?: string; clientName?: string }
 export interface Project {
   _id: string; clientId: string; period: string; periodSort: string; strategicStatus: string; productionStatus: string; calendarStatus: string;
@@ -171,6 +171,7 @@ export const api = {
   moveProject: (id: string, clientId: string) => call<{ ok: true; contents: number; clientId: string }>(`/api/projects/${id}/mover`, send("POST", { clientId })),
   trashProject: (id: string) => call<{ ok: true }>(`/api/projects/${id}`, send("DELETE")),
   askAttention: (contentId: string, to: string, note: string, demand = false, dueDate = "") => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { to, note, demand, dueDate })),
+  editAttention: (contentId: string, id: string, data: { note: string; to: string; demand: boolean; dueDate: string }) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { edit: id, ...data })),
   areas: () => call<{ owners: Record<string, string>; labels: Record<string, string> }>("/api/areas"),
   saveAreas: (owners: Record<string, string>) => call<{ ok: true }>("/api/areas", send("PUT", owners)),
   resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),

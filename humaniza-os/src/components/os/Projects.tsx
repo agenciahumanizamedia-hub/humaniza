@@ -2,7 +2,7 @@
 // Fluxo: 01 Planejamento → 02 Desenvolvimento (Reels, carrossel, estático) → 03 Calendário → 04 Aprovação.
 // Equipe/admin editam; o cliente vê o que foi liberado e aprova, pede ajuste ou sugere outra ordem.
 import { useMemo, useState } from "react";
-import { api, type Content, type Me, type Project, type ProjectDetail } from "./api";
+import { api, type Attention, type Content, type Me, type Project, type ProjectDetail } from "./api";
 import {
   Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, celebrate, compressImage, drivePreview, useLoad, useToast,
 } from "./ui";
@@ -340,6 +340,7 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
   const pendingAdjust = c.clientApproval === "Ajustes" || c.status === "Ajustes";
   const lastFix = c.clientApproval === "Ajuste feito" ? c.adjustLog?.[0] : undefined;
   const [asking, setAsking] = useState(false);
+  const [editingAtt, setEditingAtt] = useState<Attention | null>(null);
   const [fixing, setFixing] = useState(false);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
@@ -371,7 +372,9 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
       {attention.map((a) => (
         <div key={a.id} className={`mt-2 flex flex-wrap items-start gap-2 rounded-control border p-2 text-sm ${a.to === me.email ? "border-primary/60 bg-primary/10" : "border-border bg-secondary/60"}`}>
           <span className="flex-1">🔔 <b>{a.to === me.email ? "Para você" : `Para ${a.toName}`}</b>: {a.note}
-            <span className="block text-xs text-muted-foreground">Pedido por {a.byName} em {brDate(a.at)}</span></span>
+            {a.demandId && <span className="ml-2 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-[#c9c7ff]">📋 demanda{a.dueDate ? ` até ${brDate(a.dueDate)}` : ""}</span>}
+            <span className="block text-xs text-muted-foreground">Pedido por {a.byName} em {brDate(a.at)}{a.editedAt ? ` · editado por ${a.editedBy}` : ""}</span></span>
+          {(a.by === me.email || me.role === "admin") && <Button small variant="ghost" disabled={busy} onClick={() => setEditingAtt(a)}>Editar</Button>}
           <Button small variant="green" disabled={busy} onClick={() => run(() => api.resolveAttention(c._id, a.id), "Pedido de atenção resolvido.")}>Resolvido</Button>
         </div>
       ))}
@@ -401,38 +404,39 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
         {me.role === "client" && <ClientDecision p={p} c={c} onChange={onChange} />}
       </div>
       {asking && <AskAttention me={me} c={c} onClose={() => setAsking(false)} onDone={() => { setAsking(false); onChange("Pedido de atenção enviado."); }} />}
+      {editingAtt && <AskAttention me={me} c={c} edit={editingAtt} onClose={() => setEditingAtt(null)} onDone={() => { setEditingAtt(null); onChange("Pedido de atenção atualizado."); }} />}
     </div>
   );
 }
 
 /** Pedir a atenção de alguém da equipe num conteúdo (interno: o cliente não vê). */
-function AskAttention({ me, c, onClose, onDone }: { me: Me; c: Content; onClose: () => void; onDone: () => void }) {
+function AskAttention({ me, c, edit, onClose, onDone }: { me: Me; c: Content; edit?: Attention; onClose: () => void; onDone: () => void }) {
   const team = useLoad(api.team);
-  const [to, setTo] = useState("");
-  const [note, setNote] = useState("");
-  const [asDemand, setAsDemand] = useState(false);
-  const [due, setDue] = useState("");
+  const [to, setTo] = useState(edit?.to ?? "");
+  const [note, setNote] = useState(edit?.note ?? "");
+  const [asDemand, setAsDemand] = useState(!!edit?.demandId);
+  const [due, setDue] = useState(edit?.dueDate ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const people = (team.data ?? []).filter((t) => t.email !== me.email);
   return (
-    <Modal title={`Pedir atenção: ${c.title || "conteúdo"}`} onClose={onClose}>
+    <Modal title={`${edit ? "Editar pedido" : "Pedir atenção"}: ${c.title || "conteúdo"}`} onClose={onClose}>
       <div className="grid gap-3">
         <p className="text-sm text-muted-foreground">A pessoa vê o pedido destacado no roteiro e na página inicial dela. É só interno: o cliente não vê.</p>
-        <Select label="Quem precisa ver" value={to} onChange={setTo} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, ...people.map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
+        <Select label="Quem precisa ver" value={to} onChange={setTo} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, ...(team.data ?? []).filter((t) => t.email !== me.email || t.email === edit?.to).map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
         <Area label="O que precisa olhar ou fazer" value={note} onChange={setNote} rows={3} placeholder="Ex.: Revisar a legenda antes de liberar ao cliente; trocar a referência." />
         <label className="flex items-start gap-2 rounded-control border border-border p-3 text-sm">
           <input type="checkbox" className="mt-1" checked={asDemand} onChange={(e) => setAsDemand(e.target.checked)} />
           <span><b>Transformar em demanda</b><br /><span className="text-xs text-muted-foreground">Para trabalho de verdade (refazer, gravar, editar). Entra no quadro de Demandas da pessoa e fecha junto com o pedido. Para algo rápido, deixe desmarcado.</span></span>
         </label>
         {asDemand && <Field label="Prazo da demanda" type="date" value={due} onChange={setDue} />}
+        {edit?.demandId && !asDemand && <p className="text-xs text-amber-300">Ao salvar, a demanda ligada a este pedido vai para a lixeira (dá para restaurar).</p>}
         <ErrorText>{err || team.error}</ErrorText>
         <div className="flex justify-end gap-2">
           <Button variant="ghost" onClick={onClose}>Cancelar</Button>
           <Button disabled={busy || !to || !note.trim()} onClick={async () => {
             setBusy(true); setErr("");
-            try { await api.askAttention(c._id, to, note, asDemand, due); onDone(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
-          }}>{busy ? "Enviando…" : "Enviar pedido"}</Button>
+            try { if (edit) await api.editAttention(c._id, edit.id, { note, to, demand: asDemand, dueDate: due }); else await api.askAttention(c._id, to, note, asDemand, due); onDone(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+          }}>{busy ? "Salvando…" : edit ? "Salvar alterações" : "Enviar pedido"}</Button>
         </div>
       </div>
     </Modal>
