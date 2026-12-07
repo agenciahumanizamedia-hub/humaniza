@@ -41,7 +41,10 @@ export interface Content {
   fields: Record<string, string>; postDate: string; week: string; status: string; driveLink: string; referenceLink: string;
   clientApproval: string; clientNote: string; clientActionAt: string; responsible?: string; checklist?: { label: string; done: boolean }[];
   note?: string; source?: string; trashedAt?: string; clientName?: string;
+  attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
 }
+export interface Attention { id: string; to: string; toName: string; by: string; byName: string; note: string; at: string; done?: boolean;
+  contentId?: string; projectId?: string; title?: string; type?: string; clientId?: string; clientName?: string }
 export interface Project {
   _id: string; clientId: string; period: string; periodSort: string; strategicStatus: string; productionStatus: string; calendarStatus: string;
   approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string } | null;
@@ -165,7 +168,11 @@ export const api = {
   updateProject: (id: string, data: Record<string, unknown>) => call<{ ok: true }>(`/api/projects/${id}`, send("PATCH", data)),
   moveProject: (id: string, clientId: string) => call<{ ok: true; contents: number; clientId: string }>(`/api/projects/${id}/mover`, send("POST", { clientId })),
   trashProject: (id: string) => call<{ ok: true }>(`/api/projects/${id}`, send("DELETE")),
-  decide: (id: string, data: { decision: "approve" | "adjust" | "order"; note?: string; stage?: string; contentId?: string }) =>
+  askAttention: (contentId: string, to: string, note: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { to, note })),
+  resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),
+  attentionList: (all = false) => call<Attention[]>(`/api/atencao${all ? "?todos=1" : ""}`),
+  adjustDone: (contentId: string, reply: string) => call<{ ok: true }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
+  decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done"; note?: string; stage?: string; contentId?: string }) =>
     call<{ ok: true }>(`/api/projects/${id}/acao`, send("POST", data)),
   contents: (params: { month?: string; clientId?: string; trash?: boolean }) =>
     call<Content[]>(`/api/contents${q({ month: params.month, clientId: params.clientId, trash: params.trash ? "1" : undefined })}`),

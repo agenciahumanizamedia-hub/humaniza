@@ -23,8 +23,9 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   const b = await readJson(request);
   const decision = str(b.decision, 20);
   const note = str(b.note, 3000);
-  if (!["approve", "adjust", "order"].includes(decision)) throw new HttpError(400, "Ação inválida.");
-  if (decision !== "approve" && !note) throw new HttpError(400, "Escreva o que precisa mudar.");
+  if (!["approve", "adjust", "order", "done"].includes(decision)) throw new HttpError(400, "Ação inválida.");
+  if (decision === "done" && access.role === "client") throw new HttpError(403, "Só a equipe marca o ajuste como feito.");
+  if ((decision === "adjust" || decision === "order") && !note) throw new HttpError(400, "Escreva o que precisa mudar.");
   const who = access.role === "client" ? `${access.name} (cliente)` : access.name;
 
   if (b.contentId) {
@@ -57,7 +58,11 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   if (access.role === "client" && (!project[key] || project[key] === "Bloqueado")) throw new HttpError(403, "Essa etapa ainda não foi liberada.");
   const changes: Record<string, any> = {};
   let text = "";
-  if (decision === "approve") {
+  if (decision === "done") {
+    if (project[key] !== "Ajustes solicitados") throw new HttpError(400, "Esta etapa não tem ajuste pendente.");
+    changes[key] = "Aguardando aprovação";
+    text = `fez os ajustes pedidos em ${STAGE_LABEL[stage]}${note ? `: ${note}` : ""}`;
+  } else if (decision === "approve") {
     changes[key] = stage === "approval" ? "Finalizado" : "Aprovado";
     const next = NEXT[stage];
     if (next && (!project[next[0]] || project[next[0]] === "Bloqueado")) changes[next[0]] = next[1];

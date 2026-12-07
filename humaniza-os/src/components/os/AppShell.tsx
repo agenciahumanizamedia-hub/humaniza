@@ -177,6 +177,8 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
   const seesDemands = can(me, "demandas");
   const projects = useLoad(() => (seesProjects ? api.projects() : Promise.resolve([])), []);
   const demands = useLoad(() => (seesDemands ? api.demands() : Promise.resolve([])), []);
+  const [allAtt, setAllAtt] = useState(false);
+  const attention = useLoad(() => (seesProjects ? api.attentionList(allAtt) : Promise.resolve([])), [allAtt]);
   // Pendências só de clientes ativos: finalizados/pausados não entram na contagem.
   const inactive = new Set((clients.data ?? []).filter((c) => (c.status || "Ativo") !== "Ativo").map((c) => c._id));
   const activeProjects = (projects.data ?? []).filter((p) => !inactive.has(p.clientId));
@@ -198,6 +200,25 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
         {seesProjects && <Stat label="Com ajuste pedido" value={adjusts.length} tone="warn" onClick={() => go("projetos")} />}
         {seesDemands && <Stat label={me.role === "admin" ? "Demandas abertas" : "Minhas demandas"} value={myDemands.length} onClick={() => go("demandas")} />}
       </div>
+      {seesProjects && ((attention.data ?? []).length > 0 || allAtt) && <Card className="border-primary/50">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-bold">🔔 {allAtt ? "Pedidos de atenção da equipe" : "Pediram sua atenção"}</h2>
+          {me.role === "admin" && <Button small variant="ghost" onClick={() => setAllAtt(!allAtt)}>{allAtt ? "Só os meus" : "Ver de toda a equipe"}</Button>}
+        </div>
+        {(attention.data ?? []).length === 0 && <p className="mt-2 text-sm text-muted-foreground">Nenhum pedido em aberto. 🎉</p>}
+        <ul className="mt-3 grid gap-2">
+          {(attention.data ?? []).slice(0, 12).map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-2 rounded-control border border-primary/30 p-3 text-sm">
+              <button onClick={() => go(`projeto/${a.projectId}`)} className="min-w-0 flex-1 text-left hover:underline">
+                <b>{a.clientName}</b> · {a.title}
+                <span className="block text-muted-foreground">{allAtt ? `Para ${a.toName}: ` : ""}{a.note}</span>
+                <span className="block text-xs text-muted-foreground">Pedido por {a.byName} em {new Date(a.at).toLocaleDateString("pt-BR")}</span>
+              </button>
+              <Button small variant="green" onClick={async () => { await api.resolveAttention(a.contentId!, a.id); attention.reload(); }}>Resolvido</Button>
+            </li>
+          ))}
+        </ul>
+      </Card>}
       <div className="grid gap-6 lg:grid-cols-2">
         {seesProjects && <Card>
           <div className="flex items-center justify-between"><h2 className="text-lg font-bold">Pedidos de ajuste</h2><Button small variant="ghost" onClick={() => go("projetos")}>Ver projetos</Button></div>

@@ -161,11 +161,12 @@ function StageControls({ me, p, stage, onChange }: { me: Me; p: Project; stage: 
   const status = (p[key] as string) || "Bloqueado";
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
+  const [fixing, setFixing] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const run = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true); setErr("");
-    try { await fn(); onChange(msg); setAsking(false); setNote(""); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
+    try { await fn(); onChange(msg); setAsking(false); setFixing(false); setNote(""); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
   };
   const canDecide = status !== "Bloqueado" && status !== "Aprovado" && status !== "Finalizado";
   return (
@@ -177,7 +178,10 @@ function StageControls({ me, p, stage, onChange }: { me: Me; p: Project; stage: 
             {STATUS.map((s) => <option key={s}>{s}</option>)}
           </select>
         )}
-        {me.role !== "client" && status !== "Liberado ao cliente" && status !== "Aprovado" && status !== "Finalizado" && (
+        {me.role !== "client" && status === "Ajustes solicitados" && (
+          <Button small variant="green" disabled={busy} onClick={() => setFixing(!fixing)}>✔ Ajustes feitos</Button>
+        )}
+        {me.role !== "client" && status !== "Liberado ao cliente" && status !== "Aprovado" && status !== "Finalizado" && status !== "Ajustes solicitados" && (
           <Button small variant="ghost" disabled={busy} onClick={() => run(() => api.updateProject(p._id, { [key]: "Liberado ao cliente" }), "Liberado para o cliente aprovar.")}>Liberar ao cliente</Button>
         )}
         {canDecide && (me.role === "client" || status === "Liberado ao cliente" || status === "Aguardando aprovação") && (
@@ -187,6 +191,13 @@ function StageControls({ me, p, stage, onChange }: { me: Me; p: Project; stage: 
           </>
         )}
       </div>
+      {fixing && (
+        <div className="grid gap-2 rounded-control border border-emerald-400/30 bg-emerald-400/5 p-3">
+          <Area label="Recado para o cliente (opcional)" value={note} onChange={setNote} rows={2} placeholder="Ex.: Ajustamos os temas da semana 2 como pedido." />
+          <div className="flex gap-2"><Button small variant="green" disabled={busy} onClick={() => run(() => api.decide(p._id, { decision: "done", stage, note }), "Ajustes marcados como feitos. A etapa volta para o cliente aprovar.")}>Confirmar ajustes feitos</Button>
+            <Button small variant="ghost" onClick={() => setFixing(false)}>Cancelar</Button></div>
+        </div>
+      )}
       {asking && (
         <div className="grid gap-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-3">
           <Area label="O que precisa mudar?" value={note} onChange={setNote} rows={3} />
@@ -236,14 +247,16 @@ function Production({ me, p, contents, brandColor, onChange, onLocal }: {
   const [type, setType] = useState("Todos");
   const [status, setStatus] = useState("Todos");
   const [search, setSearch] = useState("");
+  const [att, setAtt] = useState("Todos");
   const [view, setView] = useState<"cards" | "grade">(staff ? "cards" : "grade");
   const [open, setOpen] = useState<Content | null>(null);
   const [adding, setAdding] = useState(false);
   const locked = !staff && (!p.productionStatus || p.productionStatus === "Bloqueado");
   const list = useMemo(
     () => contents.filter((c) => (type === "Todos" || c.type === type) && (status === "Todos" || c.status === status || c.clientApproval === status) &&
+      (att === "Todos" || (att === "mim" ? (c.attention ?? []).some((a) => a.to === me.email) : (c.attention ?? []).length > 0)) &&
       (!search || (c.title + " " + Object.values(c.fields ?? {}).join(" ")).toLowerCase().includes(search.toLowerCase()))),
-    [contents, type, status, search],
+    [contents, type, status, search, att],
   );
   const add = async (t: string) => {
     setAdding(true);
@@ -268,7 +281,8 @@ function Production({ me, p, contents, brandColor, onChange, onLocal }: {
         <>
           <div className="no-print mt-4 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
             <Select label="Formato" value={type} onChange={setType} options={[{ value: "Todos", label: "Todos" }, { value: "roteiro", label: "Reels / Roteiro" }, { value: "carrossel", label: "Carrossel" }, { value: "estatico", label: "Estático" }]} />
-            <Select label="Status" value={status} onChange={setStatus} options={["Todos", ...CONTENT_STATUS]} />
+            <Select label="Status" value={status} onChange={setStatus} options={["Todos", ...CONTENT_STATUS, "Ajuste feito"]} />
+            {staff && <Select label="🔔 Atenção" value={att} onChange={setAtt} options={[{ value: "Todos", label: "Todos" }, { value: "mim", label: `Pedidos para mim (${contents.filter((c) => (c.attention ?? []).some((a) => a.to === me.email)).length})` }, { value: "algum", label: `Com pedido de atenção (${contents.filter((c) => (c.attention ?? []).length).length})` }]} />}
             <Field label="Buscar" value={search} onChange={setSearch} placeholder="Tema, legenda…" />
             <div className="flex gap-1 rounded-control border border-border p-1 sm:ml-auto">
               <button onClick={() => setView("cards")} className={`rounded px-3 py-1.5 text-sm ${view === "cards" ? "bg-primary text-white" : ""}`}>Roteiros</button>
@@ -291,7 +305,7 @@ function Production({ me, p, contents, brandColor, onChange, onLocal }: {
                   <span className="absolute right-1.5 top-1.5 text-xs">{c.type === "roteiro" ? "▶" : c.type === "carrossel" ? "❐" : ""}</span>
                   <span className="line-clamp-5 font-bold">{c.title || "Sem tema"}</span>
                   <span className="absolute bottom-1.5 left-2 right-2 flex items-center justify-between opacity-80"><span>{c.postDate ? brDate(c.postDate).slice(0, 5) : ""}</span>
-                    {c.clientApproval === "Aprovado" && <span>✓</span>}{c.clientApproval === "Ajustes" && <span>⚠</span>}</span>
+                    {c.clientApproval === "Aprovado" && <span>✓</span>}{c.clientApproval === "Ajustes" && <span>⚠</span>}{c.clientApproval === "Ajuste feito" && <span>✎</span>}{staff && (c.attention ?? []).length > 0 && <span>🔔</span>}</span>
                 </button>
               ))}
             </div>
@@ -320,8 +334,22 @@ function fieldsFor(type: string): [string, string][] {
 function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Project; c: Content; onOpen: () => void; onMove?: (d: -1 | 1) => void; onChange: (m?: string) => void }) {
   const done = (c.checklist ?? []).filter((x) => x.done).length;
   const total = (c.checklist ?? []).length;
+  const staff = me.role !== "client";
+  const attention = staff ? c.attention ?? [] : [];
+  const forMe = attention.some((a) => a.to === me.email);
+  const pendingAdjust = c.clientApproval === "Ajustes" || c.status === "Ajustes";
+  const lastFix = c.clientApproval === "Ajuste feito" ? c.adjustLog?.[0] : undefined;
+  const [asking, setAsking] = useState(false);
+  const [fixing, setFixing] = useState(false);
+  const [reply, setReply] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const run = async (fn: () => Promise<unknown>, msg: string) => {
+    setBusy(true); setErr("");
+    try { await fn(); setFixing(false); setReply(""); onChange(msg); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
+  };
   return (
-    <div className={`rounded-lg border bg-secondary/40 p-4 ${c.clientApproval === "Ajustes" ? "border-amber-400/50" : c.clientApproval === "Aprovado" ? "border-emerald-400/40" : "border-border"}`}>
+    <div className={`rounded-lg border bg-secondary/40 p-4 ${forMe ? "ring-2 ring-primary" : ""} ${pendingAdjust ? "border-amber-400/50" : c.clientApproval === "Ajuste feito" ? "border-sky-400/40" : c.clientApproval === "Aprovado" ? "border-emerald-400/40" : "border-border"}`}>
       <div className="flex flex-wrap items-start justify-between gap-2">
         <button onClick={onOpen} className="min-w-0 flex-1 text-left">
           <p className="text-xs font-semibold text-[#c9c7ff]">{TYPE_LABEL[c.type] ?? c.type} · {brDate(c.postDate)}{c.week ? ` · ${c.week}` : ""}</p>
@@ -329,11 +357,34 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
         </button>
         <div className="flex items-center gap-2">
           <Pill>{c.status || "Em criação"}</Pill>
-          {c.clientApproval && <Pill>{c.clientApproval === "Ajustes" ? "Cliente pediu ajuste" : c.clientApproval === "Aprovado" ? "Cliente aprovou" : c.clientApproval}</Pill>}
+          {c.clientApproval && <Pill>{c.clientApproval === "Ajustes" ? "Cliente pediu ajuste" : c.clientApproval === "Aprovado" ? "Cliente aprovou" : c.clientApproval === "Ajuste feito" ? "Ajuste feito · aguardando o cliente" : c.clientApproval}</Pill>}
           {onMove && <span className="no-print flex"><button className="px-1.5 text-muted-foreground hover:text-foreground" title="Subir" onClick={() => onMove(-1)}>↑</button><button className="px-1.5 text-muted-foreground hover:text-foreground" title="Descer" onClick={() => onMove(1)}>↓</button></span>}
         </div>
       </div>
       {c.clientNote && <p className="mt-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-2 text-sm">💬 <b>Cliente:</b> {c.clientNote}</p>}
+      {lastFix && (
+        <p className="mt-2 rounded-control border border-sky-400/30 bg-sky-400/5 p-2 text-sm">
+          ✔ <b>Ajuste feito</b> por {lastFix.doneBy} em {brDate(lastFix.doneAt)}{lastFix.reply ? <>: {lastFix.reply}</> : "."}
+          {lastFix.request && <span className="mt-1 block text-xs text-muted-foreground">Pedido do cliente: {lastFix.request}</span>}
+        </p>
+      )}
+      {attention.map((a) => (
+        <div key={a.id} className={`mt-2 flex flex-wrap items-start gap-2 rounded-control border p-2 text-sm ${a.to === me.email ? "border-primary/60 bg-primary/10" : "border-border bg-secondary/60"}`}>
+          <span className="flex-1">🔔 <b>{a.to === me.email ? "Para você" : `Para ${a.toName}`}</b>: {a.note}
+            <span className="block text-xs text-muted-foreground">Pedido por {a.byName} em {brDate(a.at)}</span></span>
+          <Button small variant="green" disabled={busy} onClick={() => run(() => api.resolveAttention(c._id, a.id), "Pedido de atenção resolvido.")}>Resolvido</Button>
+        </div>
+      ))}
+      {staff && pendingAdjust && (fixing ? (
+        <div className="no-print mt-2 grid gap-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-3">
+          <Area label="Recado para o cliente (opcional)" value={reply} onChange={setReply} rows={2} placeholder="Ex.: Trocamos a música e encurtamos o gancho." />
+          <div className="flex gap-2">
+            <Button small variant="green" disabled={busy} onClick={() => run(() => api.adjustDone(c._id, reply), "Ajuste marcado como feito. O cliente já vê para aprovar de novo.")}>Confirmar ajuste feito</Button>
+            <Button small variant="ghost" onClick={() => setFixing(false)}>Cancelar</Button>
+          </div>
+        </div>
+      ) : null)}
+      {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         {fieldsFor(c.type).filter(([k]) => k !== "tema").slice(0, 4).map(([k, label]) => (
           <div key={k}><p className="text-xs font-semibold text-muted-foreground">{label}</p><div className="line-clamp-6"><RichView html={c.fields?.[k] ?? ""} /></div></div>
@@ -343,10 +394,40 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
         <Button small variant="ghost" onClick={onOpen}>{me.role === "client" ? "Ver completo" : "Abrir e editar"}</Button>
         {c.driveLink && <a href={c.driveLink} target="_blank" rel="noreferrer" className="text-xs text-[#c9c7ff] underline">Drive</a>}
         {c.referenceLink && <a href={c.referenceLink} target="_blank" rel="noreferrer" className="text-xs text-[#c9c7ff] underline">Referência</a>}
+        {staff && pendingAdjust && !fixing && <Button small variant="green" onClick={() => setFixing(true)}>✔ Ajuste feito</Button>}
+        {staff && <Button small variant="ghost" onClick={() => setAsking(true)}>🔔 Pedir atenção</Button>}
         {total > 0 && me.role !== "client" && <span className="ml-auto text-xs text-muted-foreground">{done}/{total} etapas{c.responsible ? ` · ${c.responsible}` : ""}</span>}
         {me.role === "client" && <ClientDecision p={p} c={c} onChange={onChange} />}
       </div>
+      {asking && <AskAttention me={me} c={c} onClose={() => setAsking(false)} onDone={() => { setAsking(false); onChange("Pedido de atenção enviado."); }} />}
     </div>
+  );
+}
+
+/** Pedir a atenção de alguém da equipe num conteúdo (interno: o cliente não vê). */
+function AskAttention({ me, c, onClose, onDone }: { me: Me; c: Content; onClose: () => void; onDone: () => void }) {
+  const team = useLoad(api.team);
+  const [to, setTo] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const people = (team.data ?? []).filter((t) => t.email !== me.email);
+  return (
+    <Modal title={`Pedir atenção: ${c.title || "conteúdo"}`} onClose={onClose}>
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">A pessoa vê o pedido destacado no roteiro e na página inicial dela. É só interno: o cliente não vê.</p>
+        <Select label="Quem precisa ver" value={to} onChange={setTo} options={[{ value: "", label: team.data ? "Escolha…" : "Carregando…" }, ...people.map((t) => ({ value: t.email, label: `${t.name}${t.jobTitle ? ` · ${t.jobTitle}` : ""}` }))]} />
+        <Area label="O que precisa olhar ou fazer" value={note} onChange={setNote} rows={3} placeholder="Ex.: Revisar a legenda antes de liberar ao cliente; trocar a referência." />
+        <ErrorText>{err || team.error}</ErrorText>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button disabled={busy || !to || !note.trim()} onClick={async () => {
+            setBusy(true); setErr("");
+            try { await api.askAttention(c._id, to, note); onDone(); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+          }}>{busy ? "Enviando…" : "Enviar pedido"}</Button>
+        </div>
+      </div>
+    </Modal>
   );
 }
 

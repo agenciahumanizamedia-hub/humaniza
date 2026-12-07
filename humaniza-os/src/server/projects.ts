@@ -65,9 +65,11 @@ export function contentView(access: Access, c: Row) {
     clientApproval: c.clientApproval ?? "",
     clientNote: c.clientNote ?? "",
     clientActionAt: c.clientActionAt ?? "",
+    adjustLog: Array.isArray(c.adjustLog) ? c.adjustLog.slice(0, 20) : [],
   };
   if (access.role !== "client") {
-    Object.assign(v, { responsible: c.responsible ?? "", checklist: c.checklist ?? [], note: c.note ?? "", source: c.source ?? "", trashedAt: c.trashedAt ?? "" });
+    Object.assign(v, { responsible: c.responsible ?? "", checklist: c.checklist ?? [], note: c.note ?? "", source: c.source ?? "", trashedAt: c.trashedAt ?? "",
+      attention: Array.isArray(c.attention) ? c.attention.filter((a: any) => !a.done) : [] });
   }
   return v;
 }
