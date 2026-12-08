@@ -792,7 +792,8 @@ function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; content
   const [proving, setProving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const pending = contents.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes");
+  const DONE = ["Aprovado", "Em produção", "Agendado", "Postado", "Não será postado"];
+  const pending = contents.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes" && !DONE.includes(c.status));
   const adjusts = contents.filter((c) => c.clientApproval === "Ajustes" || c.status === "Ajustes").length;
   if (!pending.length) return null;
   const client = me.role === "client";

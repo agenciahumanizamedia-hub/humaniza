@@ -437,7 +437,7 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
       )}
       <p className="mt-3 text-[11px] text-muted-foreground">
         {cd.auto ? (channel === "site" ? "Contatos = eventos principais marcados no Google Analytics (ex.: clique no WhatsApp, formulário)." : "Números direto da plataforma, atualizados a cada sincronização.")
-          : (note ?? (cd.linked ? "Conectado: os números aparecem aqui depois da primeira sincronização." : "Números lançados pela equipe enquanto a conexão automática não está ativa."))}
+          : (note ?? (!staff ? "" : cd.linked ? "Conectado: os números aparecem aqui depois da primeira sincronização." : "Números lançados pela equipe enquanto a conexão automática não está ativa."))}
         {staff && !cd.auto ? ` Onde achar: ${def.hint}.` : ""}
       </p>
       {editing && <ManualEditor client={client} perf={perf} only={[channel]} onClose={() => setEditing(false)} onSaved={() => { setEditing(false); onSaved(); }} />}

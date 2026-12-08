@@ -42,7 +42,9 @@ export const POST: APIRoute = handle(async (request, { params }) => {
     if (access.role === "client" && (!project.productionStatus || project.productionStatus === "Bloqueado")) throw new HttpError(403, "Os roteiros ainda não foram liberados.");
     const all = (await find(COLLECTIONS.contents, { projectId: project._id }, { limit: 300 }))
       .filter((c) => !c.trashedAt && (access.role !== "client" || contentVisibleToClient(project, c)));
-    const todo = all.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes");
+    // Já aprovados, em produção, agendados, postados ou que não vão ao ar ficam de fora (não geram demanda de novo).
+    const DONE = ["Aprovado", "Em produção", "Agendado", "Postado", "Não será postado"];
+    const todo = all.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes" && !DONE.includes(c.status));
     if (!todo.length) throw new HttpError(400, "Não há conteúdos esperando aprovação.");
     const now = new Date().toISOString();
     for (const c of todo) {

@@ -32,7 +32,7 @@ export function MonthCalendar({ me, clientId, go }: { me: Me; clientId?: string;
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex w-full items-center gap-2 sm:w-auto">
           <Button small variant="ghost" onClick={() => setMonth(shiftMonth(month, -1))}>←</Button>
-          <h2 className="min-w-0 flex-1 text-center text-xl font-extrabold capitalize sm:min-w-48 sm:flex-none sm:text-2xl">{monthLabel(month)}</h2>
+          <h2 className="min-w-0 flex-1 text-center text-xl font-extrabold sm:min-w-48 sm:flex-none sm:text-2xl">{(() => { const t = monthLabel(month); return t.charAt(0).toUpperCase() + t.slice(1); })()}</h2>
           <Button small variant="ghost" onClick={() => setMonth(shiftMonth(month, 1))}>→</Button>
           <Button small variant="ghost" onClick={() => setMonth(thisMonth())}>Hoje</Button>
         </div>
