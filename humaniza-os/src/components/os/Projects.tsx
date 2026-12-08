@@ -222,6 +222,7 @@ function Strategic({ me, p, onChange }: { me: Me; p: Project; onChange: (m?: str
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">01 Planejamento estratégico</h2><Pill>{p.strategicStatus || "Bloqueado"}</Pill></div>
+      <StageNotice stage="strategic" />
       {!p.strategic ? <Locked text="O planejamento aparece aqui quando a Humaniza liberar." /> : (
         <>
           <div className="mt-4 grid gap-4 md:grid-cols-2">
@@ -277,6 +278,7 @@ function Production({ me, p, contents, brandColor, onChange, onLocal }: {
         <h2 className="text-xl font-bold">02 Desenvolvimento criativo</h2>
         <Pill>{p.productionStatus || "Bloqueado"}</Pill>
       </div>
+      <StageNotice stage="production" />
       {locked ? <Locked text="Os roteiros aparecem aqui depois que o planejamento for aprovado e a Humaniza liberar." /> : (
         <>
           <div className="no-print mt-4 grid grid-cols-2 items-end gap-2 sm:flex sm:flex-wrap">
@@ -550,6 +552,7 @@ function CalendarStage({ me, p, contents, onChange }: { me: Me; p: Project; cont
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">03 Calendário editorial</h2><Pill>{p.calendarStatus || "Bloqueado"}</Pill></div>
+      <StageNotice stage="calendar" />
       {!p.calendar ? <Locked text="O calendário aparece aqui quando a Humaniza liberar." /> : (
         <>
           <div className="mt-4 overflow-x-auto">
@@ -584,6 +587,7 @@ function ApprovalStage({ me, p, onChange }: { me: Me; p: Project; onChange: (m?:
   return (
     <Card>
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="text-xl font-bold">04 Aprovação de artes e vídeos</h2><Pill>{p.approvalStatus || "Bloqueado"}</Pill></div>
+      <StageNotice stage="approval" />
       {locked ? <Locked text="Disponível depois do calendário aprovado." /> : staff ? (
         <div className="mt-3 grid gap-2">
           <Area label="Observações da aprovação final (links das artes, vídeos…)" value={notes} onChange={setNotes} rows={3} />
@@ -772,25 +776,37 @@ function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; content
   const client = me.role === "client";
   return (
     <div className="no-print mt-4 rounded-control border border-emerald-400/40 bg-emerald-400/5 p-4">
-      <p className="font-bold">✓ Aprovar tudo de uma vez</p>
+      <p className="font-bold">✓ Aprovar todas as ideias e roteiros de uma vez</p>
       <p className="mt-1 text-sm text-muted-foreground">
         {client
-          ? "Leia os conteúdos abaixo. Se estiver tudo certo, clique em “Aprovar todos”. Se quiser mudar algum, abra só aquele conteúdo e clique em “Solicitar ajuste” antes; os que pedirem ajuste não entram na aprovação."
+          ? "Aqui você aprova a ideia e o roteiro de cada conteúdo, não o vídeo ou a arte pronta. Leia os roteiros abaixo: se estiver de acordo, clique em “Aprovar todos” e a Humaniza começa a produção (captação, edição e artes) do jeito que foi desenhado. Se quiser mudar algum, abra só aquele e clique em “Solicitar ajuste” antes; os que pedirem ajuste não entram na aprovação. As peças prontas você confere e aprova depois, na etapa 04."
           : "Registra a aprovação de todos os conteúdos que ainda estão esperando (por exemplo, quando o cliente aprovou tudo pelo WhatsApp). Os com ajuste pedido ficam de fora."}
         {adjusts > 0 && <> <b className="text-amber-300">{adjusts} com ajuste pedido</b> {adjusts === 1 ? "fica" : "ficam"} de fora.</>}
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="green" disabled={busy} onClick={async () => {
-          if (!window.confirm(`Aprovar ${pending.length} ${pending.length === 1 ? "conteúdo" : "conteúdos"} de uma vez?`)) return;
+          if (!window.confirm(`Aprovar a ideia e o roteiro de ${pending.length} ${pending.length === 1 ? "conteúdo" : "conteúdos"}?\n\nCom isso, a Humaniza começa a produção (captação, edição e artes). As peças prontas você aprova depois, na etapa 04.`)) return;
           setBusy(true); setErr("");
           try {
             const r = await api.approveAll(p._id);
             celebrate(r.stageApproved ? "Tudo aprovado! 🎉" : `${r.approved} aprovados! 🎉`);
             onChange(r.stageApproved ? "Todos os conteúdos aprovados. O Desenvolvimento ficou aprovado." : `${r.approved} conteúdos aprovados.${r.pendingAdjust ? ` ${r.pendingAdjust} com ajuste continuam pendentes.` : ""}`);
           } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
-        }}>{busy ? "Aprovando…" : `✓ Aprovar todos (${pending.length})`}</Button>
+        }}>{busy ? "Aprovando…" : `✓ Aprovar todos os roteiros (${pending.length})`}</Button>
         {err && <span className="text-sm text-destructive">{err}</span>}
       </div>
     </div>
   );
+}
+
+/** Explica, em cada etapa, o que o cliente está aprovando. */
+const STAGE_NOTICE: Record<string, { icon: string; text: string }> = {
+  strategic: { icon: "🧭", text: "Aqui você aprova a direção do mês: objetivos, linha editorial, temas e estilo. Ainda não são os conteúdos. Com a aprovação, a Humaniza escreve as ideias e os roteiros." },
+  production: { icon: "✍️", text: "Aqui você aprova as ideias e os roteiros de cada conteúdo, não o vídeo ou a arte pronta. Com a aprovação, a Humaniza parte para a produção: captação, edição e artes, do jeito que foi desenhado aqui." },
+  calendar: { icon: "📅", text: "Aqui você aprova as datas: em que dia cada conteúdo vai ao ar. Se quiser trocar algum de dia, peça o ajuste por aqui." },
+  approval: { icon: "🎬", text: "Aqui você confere as peças prontas: os vídeos editados e as artes finais. Com a sua aprovação, a Humaniza agenda e publica." },
+};
+function StageNotice({ stage }: { stage: keyof typeof STAGE_NOTICE }) {
+  const n = STAGE_NOTICE[stage];
+  return <p className="mt-3 rounded-control border border-primary/30 bg-primary/5 p-3 text-sm text-muted-foreground"><span className="mr-1">{n.icon}</span><b className="text-foreground">O que você aprova nesta etapa:</b> {n.text}</p>;
 }
