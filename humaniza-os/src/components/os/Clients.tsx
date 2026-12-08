@@ -224,7 +224,9 @@ function Overview({ me, client, go }: { me: Me; client: Client; go: (p: string) 
   const upcoming = useLoad(() => (seesProjects ? api.contents({ clientId: client._id }) : Promise.resolve([])), [client._id]);
   const today = new Date().toISOString().slice(0, 10);
   const next = (upcoming.data ?? []).filter((x) => x.postDate && x.postDate >= today).sort((a, b) => a.postDate.localeCompare(b.postDate)).slice(0, 6);
-  const current = projects.data?.[0];
+  // Projeto atual: o do mês corrente; senão o mais recente que já tem conteúdo; senão o mais recente.
+  const plist = projects.data ?? [];
+  const current = plist.find((x) => x.periodSort === today.slice(0, 7)) ?? plist.find((x) => x.total > 0) ?? plist[0];
   const pending = (upcoming.data ?? []).filter((x) => x.status === "Aguardando aprovação" && !x.clientApproval).length;
   return (
     <div className="grid gap-6 lg:grid-cols-[1.4fr_1fr]">

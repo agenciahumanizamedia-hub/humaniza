@@ -157,7 +157,7 @@ export function EvolutionChart({ points, prevPoints = [], format, title, dates }
 const STATE_LABEL: Record<string, string> = { ok: "Sincronizado", pendente: "Atualização pendente", erro: "Erro na conexão", aguardando: "Conta aguardando conexão" };
 export function ConnectionChips({ perf, staff }: { perf: Performance; staff: boolean }) {
   const c = perf.connections;
-  if (!c) return null;
+  if (!c || !staff) return null; // status de conexão é assunto interno
   const chip = (name: string, s: any) => (
     <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs ${s.state === "ok" ? "border-emerald-500/40 text-emerald-300" : s.state === "pendente" ? "border-amber-400/40 text-amber-300" : "border-border text-muted-foreground"}`}
       title={s.message || ""}>
@@ -229,7 +229,7 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
           <div className="mt-4 grid gap-4">
             <Ring value={approved} total={del.total} label="Aprovados" sub={`${approved} de ${del.total} · Agência Humaniza`} color="#7B76FF" />
             <Ring value={del.postedInternal} total={del.total} label="Postados" sub={`${del.postedInternal} marcados como postados · Agência Humaniza`} color="#2A9DB0" />
-            <p className="rounded-control bg-secondary p-2 text-xs">{ig ? <>📲 <b>{del.confirmedByInstagram}</b> confirmados pelo Instagram</> : "Confirmação pelo Instagram: conta aguardando conexão"}</p>
+            {(ig || (staff && svcO.has("instagram"))) && <p className="rounded-control bg-secondary p-2 text-xs">{ig ? <>📲 <b>{del.confirmedByInstagram}</b> confirmados pelo Instagram</> : "Confirmação pelo Instagram: conta aguardando conexão"}</p>}
           </div>
         </Card></Show>
         <Show id="ov.resultado" label="O que trouxe resultado" className="h-full"><Card className="hz-rise h-full">
@@ -243,7 +243,7 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
                 </a>
               ))}
             </div>
-          ) : <p className="mt-2 text-sm text-muted-foreground">{ig ? "Sem publicações no período." : "Conecte o Instagram para ver os conteúdos com mais resultado."}</p>}
+          ) : <p className="mt-2 text-sm text-muted-foreground">{ig ? "Sem publicações no período." : staff && svcO.has("instagram") ? "Conecte o Instagram para ver os conteúdos com mais resultado." : "Os números de cada canal estão logo abaixo, em “Canais do período”."}</p>}
           {bestCampaign && <Show id="ov.melhorCampanha" label="Melhor campanha"><p className="mt-3 rounded-control bg-secondary p-2 pr-14 text-sm">📣 <b>{bestCampaign.name}</b>: {nf(bestCampaign.results)} {bestCampaign.resultLabel.toLowerCase()} a {brl(bestCampaign.costPerResult)} cada<SourceTag>Gerenciador de Anúncios (Meta)</SourceTag></p></Show>}
         </Card></Show>
         <Show id="ov.proximo" label="Próximo passo" className="h-full"><Card className="hz-rise h-full">
@@ -261,12 +261,12 @@ export function PerformanceOverview({ me, client, ctx, goTab }: { me: Me; client
 
       {(svcO.has("instagram") || svcO.has("metaAds")) && <>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-6">
-        <Show id="ig.seguidores" label="Seguidores" className="h-full"><Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : "Conta aguardando conexão"} /></Show>
-        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} fmt={(v) => nf(v)!} spark={igSeries("reach")} source="Instagram (Meta)" hint="Média de contas alcançadas por dia no período" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} fmt={(v) => nf(v)!} spark={igSeries("views")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} fmt={(v) => nf(v)!} spark={igSeries("total_interactions")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="meta.investimento" label="Investimento em anúncios" className="h-full"><Kpi label="Investimento em anúncios" value={ads ? brl(ads.totals.spend) : null} current={ads?.totals.spend} prev={pads?.totals.spend} fmt={(v) => brl(v)!} spark={ads?.series.map((r) => r.spend)} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="meta.conversas" label="Conversas pelos anúncios" className="h-full"><Kpi label="Conversas pelos anúncios" value={ads ? nf(ads.totals.conversations) : null} current={ads?.totals.conversations} prev={pads?.totals.conversations} fmt={(v) => nf(v)!} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Dado indisponível" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.seguidores" label="Seguidores" className="h-full"><Kpi label="Seguidores" value={ig ? nf(ig.followers) : null} current={ig?.followers} prev={pig?.followers} fmt={(v) => nf(v)!} source="Instagram (Meta)" empty={ig ? "Dado indisponível" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} fmt={(v) => nf(v)!} spark={igSeries("reach")} source="Instagram (Meta)" hint="Média de contas alcançadas por dia no período" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} fmt={(v) => nf(v)!} spark={igSeries("views")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} fmt={(v) => nf(v)!} spark={igSeries("total_interactions")} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="meta.investimento" label="Investimento em anúncios" className="h-full"><Kpi label="Investimento em anúncios" value={ads ? brl(ads.totals.spend) : null} current={ads?.totals.spend} prev={pads?.totals.spend} fmt={(v) => brl(v)!} spark={ads?.series.map((r) => r.spend)} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="meta.conversas" label="Conversas pelos anúncios" className="h-full"><Kpi label="Conversas pelos anúncios" value={ads ? nf(ads.totals.conversations) : null} current={ads?.totals.conversations} prev={pads?.totals.conversations} fmt={(v) => nf(v)!} source="Gerenciador de Anúncios (Meta)" empty={ads ? "Dado indisponível" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
       </div>
 
       <Show id="ov.evolucao" label="Evolução no período"><Card className="hz-rise">
@@ -382,14 +382,14 @@ function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx:
             <Bars rows={del.byStatus.map((s) => ({ label: s.status, value: s.count }))} />
           </div>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">Status internos da Agência Humaniza. Publicações confirmadas pelo Instagram: <b className="text-foreground">{ig ? `${del.confirmedByInstagram} de ${del.total}` : "conta aguardando conexão"}</b>.</p>
+        <p className="mt-3 text-xs text-muted-foreground">Status internos da Agência Humaniza. Publicações confirmadas pelo Instagram: <b className="text-foreground">{ig ? `${del.confirmedByInstagram} de ${del.total}` : staff ? "conta aguardando conexão" : "—"}</b>.</p>
       </Card></Show>
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <Show id="ig.publicacoes" label="Publicações no Instagram" className="h-full"><Kpi label="Publicações no Instagram" value={ig ? nf(ig.posts.filter((x) => x.type !== "Story").length) : null} source="Instagram (Meta)" empty="Conta aguardando conexão" /></Show>
-        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
-        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : "Conta aguardando conexão"} /></Show>
+        <Show id="ig.publicacoes" label="Publicações no Instagram" className="h-full"><Kpi label="Publicações no Instagram" value={ig ? nf(ig.posts.filter((x) => x.type !== "Story").length) : null} source="Instagram (Meta)" empty={staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.alcance" label="Alcance diário médio" className="h-full"><Kpi label="Alcance diário médio" value={ig ? nf(ig.totals.reachDailyAvg) : null} current={ig?.totals.reachDailyAvg} prev={pig?.totals.reachDailyAvg} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.visualizacoes" label="Visualizações" className="h-full"><Kpi label="Visualizações" value={ig ? nf(ig.totals.views) : null} current={ig?.totals.views} prev={pig?.totals.views} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
+        <Show id="ig.interacoes" label="Interações" className="h-full"><Kpi label="Interações" value={ig ? nf(ig.totals.total_interactions) : null} current={ig?.totals.total_interactions} prev={pig?.totals.total_interactions} source="Instagram (Meta)" empty={ig ? "Sem dados no período" : staff ? "Conta aguardando conexão" : "Sem dados no período"} /></Show>
         <Show id="ig.salvamentos" label="Salvamentos" className="h-full"><Kpi label="Salvamentos" value={ig ? nf(ig.totals.saves) : null} current={ig?.totals.saves} prev={pig?.totals.saves} source="Instagram (Meta)" /></Show>
         <Show id="ig.compartilhamentos" label="Compartilhamentos" className="h-full"><Kpi label="Compartilhamentos" value={ig ? nf(ig.totals.shares) : null} current={ig?.totals.shares} prev={pig?.totals.shares} source="Instagram (Meta)" /></Show>
         <Show id="ig.novosSeguidores" label="Novos seguidores" className="h-full"><Kpi label="Novos seguidores" value={ig ? nf(ig.totals.follows) : null} current={ig?.totals.follows} prev={pig?.totals.follows} source="Instagram (Meta)" /></Show>
@@ -419,7 +419,7 @@ function InstagramManagement({ me, client, ctx }: { me: Me; client: Client; ctx:
             <select value={rank} onChange={(e) => setRank(e.target.value)} className="rounded-control border border-border bg-secondary p-1.5 text-sm">{RANKS.map((r) => <option key={String(r.key)} value={String(r.key)}>Ranking: {r.label}</option>)}</select>
           </div>
         </div>
-        {!ig && <p className="mt-3 text-sm text-muted-foreground">Conta aguardando conexão.</p>}
+        {!ig && <p className="mt-3 text-sm text-muted-foreground">{staff ? "Conta aguardando conexão." : "Sem dados no período."}</p>}
         {ig && !posts.length && <p className="mt-3 text-sm text-muted-foreground">Sem publicações no período.</p>}
         <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">{posts.map((x, i) => <PostTile key={x.id} p={x} badge={`#${i + 1}`} />)}</div>
         {ig && <p className="mt-3 text-xs text-muted-foreground">Métricas de cada publicação acumuladas até a última sincronização. Fonte: Instagram (Meta).</p>}
@@ -454,7 +454,7 @@ function MetaPaid({ me, client, ctx }: { me: Me; client: Client; ctx: ReturnType
   if (!p) return <div className="grid gap-4">{head}<Skeleton rows={2} /></div>;
   if (!staff && !p.published) return <div className="grid gap-4">{head}<Card><p className="text-sm text-muted-foreground">{p.message}</p></Card></div>;
   const ads = p.ads, prev = p.previousAds;
-  if (!ads) return <div className="grid gap-4">{head}<Card><p className="text-sm text-muted-foreground">{p.connections?.ads.linked ? "Sem dados no período — a primeira sincronização ainda não terminou." : "Conta de anúncios aguardando conexão."}</p></Card></div>;
+  if (!ads) return <div className="grid gap-4">{head}<Card><p className="text-sm text-muted-foreground">{p.connections?.ads.linked ? "Sem dados no período — a primeira sincronização ainda não terminou." : staff ? "Conta de anúncios aguardando conexão." : "Os números dos anúncios deste período ainda não estão disponíveis."}</p></Card></div>;
   const t = ads.totals;
   const camps = ads.campaigns.filter((c) => vis.editing || !vis.off(`meta.camp.${c.id}`));
   return (

@@ -43,6 +43,9 @@ export const MANUAL: { key: string; label: string; icon: string; hint: string; f
     fields: [["followers", "Inscritos"], ["posts", "Vídeos"], ["views", "Visualizações"]] },
 ];
 
+/** O cliente vê só a fonte do número (a rede ou a Humaniza), nunca detalhes internos de conexão. */
+const clientSource = (src: string) => (src.startsWith("Automático · ") ? src.replace("Automático · ", "Fonte: ") : "Fonte: Agência Humaniza");
+
 type Stat = { id: string; label: string; value: string | null };
 type ChannelCard = { key: string; icon: string; label: string; source: string; auto: boolean; empty: string; stats: Stat[] };
 
@@ -141,14 +144,14 @@ export function ChannelsBlock({ me, client, perf, onSaved }: { me: Me; client: C
           <Show key={c.key} id={`canal.${c.key}`} label={`Cartão ${c.label}`} className="h-full"><div className={`h-full rounded-control border p-3 ${c.stats.length ? "border-border" : "border-dashed border-border"}`}>
             <div className="flex items-center justify-between gap-2 pr-10">
               <p className="font-bold">{c.icon} {c.label}</p>
-              <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${c.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{c.auto ? "Automático" : "Manual"}</span>
+              {staff && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${c.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{c.auto ? "Automático" : "Manual"}</span>}
             </div>
             {c.stats.length ? (
               <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-2">
                 {c.stats.map((s) => <Show key={s.id} id={s.id} label={s.label} corner="inline"><span className="inline-block"><span className="block text-[11px] text-muted-foreground">{s.label}</span><span className="font-bold tabular-nums">{s.value ?? "—"}</span></span></Show>)}
               </div>
-            ) : <p className="mt-2 text-sm text-muted-foreground">{c.empty}</p>}
-            <p className="mt-2 text-[10px] text-muted-foreground">{c.source}</p>
+            ) : <p className="mt-2 text-sm text-muted-foreground">{staff ? c.empty : "Sem números neste período"}</p>}
+            <p className="mt-2 text-[10px] text-muted-foreground">{staff ? c.source : clientSource(c.source)}</p>
           </div></Show>
         ))}
       </div>
@@ -389,10 +392,10 @@ export function ManualChannelPanel({ me, client, perf, channel, onSaved, note }:
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="text-lg font-bold">{def.icon} {def.label}</p>
-          <p className="text-xs text-muted-foreground">{brDate(perf.de)} a {brDate(perf.ate)} · {cd.source}{cd.auto && conn?.label ? ` (${conn.label})` : ""}</p>
+          <p className="text-xs text-muted-foreground">{brDate(perf.de)} a {brDate(perf.ate)} · {staff ? cd.source : clientSource(cd.source)}{cd.auto && conn?.label ? ` (${conn.label})` : ""}</p>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cd.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{cd.auto ? "Automático" : "Manual"}</span>
+          {staff && <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold ${cd.auto ? "bg-emerald-400/10 text-emerald-300" : "bg-primary/15 text-[#c9c7ff]"}`}>{cd.auto ? "Automático" : "Manual"}</span>}
           {staff && <Button small variant="ghost" onClick={() => setEditing(true)}>{cd.auto ? "Lançar à mão" : has ? "Editar números" : "Lançar números"}</Button>}
         </div>
       </div>
