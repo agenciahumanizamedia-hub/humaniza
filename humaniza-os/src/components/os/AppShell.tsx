@@ -235,8 +235,8 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
           {myDemands.length === 0 && <p className="mt-2 text-sm text-muted-foreground">Nenhuma demanda aberta.</p>}
           <ul className="mt-3 grid gap-2">
             {myDemands.slice(0, 6).map((d) => (
-              <li key={d._id} className="flex items-center justify-between gap-2 rounded-control border border-border p-3 text-sm">
-                <span className="truncate"><b>{d.title}</b>{d.clientName ? ` · ${d.clientName}` : ""}</span>
+              <li key={d._id} className="flex min-w-0 items-center justify-between gap-2 rounded-control border border-border p-3 text-sm">
+                <span className="min-w-0 flex-1 truncate"><b>{d.title}</b>{d.clientName ? ` · ${d.clientName}` : ""}</span>
                 <span className={`text-xs ${d.dueDate && d.dueDate < today ? "font-bold text-red-300" : "text-muted-foreground"}`}>{d.column}</span>
               </li>
             ))}

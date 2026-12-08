@@ -177,3 +177,9 @@
   .pr-r { text-align: right; white-space: nowrap; }
   .pr-list { list-style: disc; padding-left: 5mm; }
 }
+
+/* barras de rolagem discretas (abas do cliente, listas com rolagem lateral) */
+* { scrollbar-width: thin; scrollbar-color: #3a3a42 transparent; }
+*::-webkit-scrollbar { height: 6px; width: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+*::-webkit-scrollbar-thumb { background: #3a3a42; border-radius: 99px; }
