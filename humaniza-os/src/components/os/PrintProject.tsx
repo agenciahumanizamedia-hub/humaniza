@@ -163,6 +163,7 @@ export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; 
                   <RichView html={c.fields?.[k] ?? ""} />
                 </div>
               ))}
+              {dateNote(c) && <p className="pd-field pd-note">{dateNote(c)!.icon} {dateNote(c)!.text}</p>}
               {(c.images ?? []).length > 0 && <div className="pd-imgs">{(c.images ?? []).map((u) => <img key={u} src={u} alt="" />)}</div>}
               {c.referenceLink && <p className="pd-field pd-muted">Referência: {c.referenceLink}</p>}
             </article>
@@ -176,10 +177,10 @@ export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; 
           <SectionHead n={num(++s)} title="Calendário editorial" client={client.name} period={p.period} />
           {dated.length ? (
             <table className="pd-table">
-              <thead><tr><th>Data</th><th>Dia</th><th>Formato</th><th>Tema</th></tr></thead>
+              <thead><tr><th>Data</th><th>Dia</th><th>Formato</th><th>Tema</th><th>Observação</th></tr></thead>
               <tbody>
                 {dated.map((c) => (
-                  <tr key={c._id}><td className="pd-nowrap"><b>{brDate(c.postDate)}</b></td><td>{weekday(c.postDate)}</td><td>{TYPE_SHORT[c.type] ?? c.type}</td><td>{c.title || "—"}</td></tr>
+                  <tr key={c._id}><td className="pd-nowrap"><b>{brDate(c.postDate)}</b></td><td>{weekday(c.postDate)}</td><td>{TYPE_SHORT[c.type] ?? c.type}</td><td>{c.title || "—"}</td><td className="pd-muted">{dateNote(c)?.text ?? ""}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -208,4 +209,16 @@ function SectionHead({ n, title, client, period, sub }: { n: string; title: stri
       {sub && <p className="pd-muted">{sub}</p>}
     </div>
   );
+}
+
+/** O que aconteceu na data do conteúdo (mostrado ao cliente na tela, no calendário e no PDF). */
+export function dateNote(c: Content): { icon: string; text: string; tone: "red" | "amber" | "blue" } | null {
+  const fmt = (d: string) => (d ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : "");
+  if (c.clientApproval === "Reprovado" || c.status === "Não será postado")
+    return { icon: "✖", tone: "red", text: `Sem post${c.postDate ? ` em ${fmt(c.postDate)}` : ""}: o cliente reprovou este conteúdo${c.clientNote ? ` — “${c.clientNote}”` : ""}.` };
+  if (c.occurrence?.kind) return { icon: "📝", tone: "blue", text: `${c.occurrence.kind}${c.occurrence.note ? `: ${c.occurrence.note}` : ""}.` };
+  const today = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  if (c.postDate && c.postDate < today && c.clientApproval !== "Aprovado" && !["Postado", "Agendado"].includes(c.status))
+    return { icon: "⏳", tone: "amber", text: `A data ${fmt(c.postDate)} passou sem a aprovação do cliente; o conteúdo não subiu no dia previsto.` };
+  return null;
 }

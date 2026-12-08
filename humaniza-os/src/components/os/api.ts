@@ -41,13 +41,17 @@ export interface Content {
   fields: Record<string, string>; postDate: string; week: string; status: string; driveLink: string; referenceLink: string;
   clientApproval: string; clientNote: string; clientActionAt: string; responsible?: string; checklist?: { label: string; done: boolean }[];
   note?: string; source?: string; trashedAt?: string; clientName?: string;
-  images?: string[]; attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
+  images?: string[]; approvalProof?: Proof | null; decidedBy?: string; occurrence?: { kind: string; note: string; by: string; at: string } | null; attention?: Attention[]; adjustLog?: { request: string; requestedAt: string; doneBy: string; doneAt: string; reply: string }[];
 }
+export interface Proof { channel: string; date: string; note: string; imageUrl: string; by: string; at: string }
+export const PROOF_CHANNELS = ["WhatsApp", "Ligação", "Reunião", "E-mail", "Presencial", "Outro"];
+export const OCCURRENCES = ["Cliente atrasou a aprovação", "Cliente reprovou o conteúdo", "Cliente pediu para não postar", "Cliente pediu para mudar a data", "Outro"];
 export interface Attention { id: string; to: string; toName: string; by: string; byName: string; note: string; at: string; done?: boolean; demandId?: string; dueDate?: string; editedAt?: string; editedBy?: string;
   contentId?: string; projectId?: string; title?: string; type?: string; clientId?: string; clientName?: string }
 export interface Project {
   _id: string; clientId: string; period: string; periodSort: string; strategicStatus: string; productionStatus: string; calendarStatus: string;
-  approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string } | null;
+  approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string   stageProofs?: Record<string, Proof>;
+} | null;
   productionNote: string; approvalNotes: string;
 }
 export interface ProjectDetail { project: Project; client: Pick<Client, "_id" | "name" | "logoUrl" | "coverUrl" | "brand" | "instagram">; contents: Content[] }
@@ -177,8 +181,8 @@ export const api = {
   resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),
   attentionList: (all = false) => call<Attention[]>(`/api/atencao${all ? "?todos=1" : ""}`),
   adjustDone: (contentId: string, reply: string) => call<{ ok: true; closed: number }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
-  approveAll: (projectId: string) => call<{ ok: true; approved: number; pendingAdjust: number; stageApproved: boolean }>(`/api/projects/${projectId}/acao`, send("POST", { decision: "approveAll" })),
-  decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done"; note?: string; stage?: string; contentId?: string }) =>
+  approveAll: (projectId: string, proof?: Partial<Proof>) => call<{ ok: true; approved: number; pendingAdjust: number; stageApproved: boolean }>(`/api/projects/${projectId}/acao`, send("POST", { decision: "approveAll", proof })),
+  decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done" | "reject"; note?: string; stage?: string; contentId?: string; proof?: Partial<Proof> }) =>
     call<{ ok: true }>(`/api/projects/${id}/acao`, send("POST", data)),
   contents: (params: { month?: string; clientId?: string; trash?: boolean }) =>
     call<Content[]>(`/api/contents${q({ month: params.month, clientId: params.clientId, trash: params.trash ? "1" : undefined })}`),

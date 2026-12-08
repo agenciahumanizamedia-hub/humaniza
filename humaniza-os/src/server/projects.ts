@@ -30,6 +30,7 @@ export function projectView(access: Access, p: Row) {
     calendarStatus: p.calendarStatus,
     approvalStatus: p.approvalStatus,
     history: (p.history ?? []).slice(0, access.role === "client" ? 30 : 200),
+    stageProofs: p.stageProofs ?? {},
   };
   if (access.role !== "client")
     return { ...base, strategic: p.strategic ?? {}, calendar: p.calendar ?? {}, productionNote: p.productionNote ?? "", approvalNotes: p.approvalNotes ?? "" };
@@ -67,6 +68,9 @@ export function contentView(access: Access, c: Row) {
     clientActionAt: c.clientActionAt ?? "",
     adjustLog: Array.isArray(c.adjustLog) ? c.adjustLog.slice(0, 20) : [],
     images: Array.isArray(c.images) ? c.images.slice(0, 12) : [],
+    approvalProof: c.approvalProof ?? null,
+    decidedBy: c.decidedBy ?? "",
+    occurrence: c.occurrence ?? null,
   };
   if (access.role !== "client") {
     Object.assign(v, { responsible: c.responsible ?? "", checklist: c.checklist ?? [], note: c.note ?? "", source: c.source ?? "", trashedAt: c.trashedAt ?? "",

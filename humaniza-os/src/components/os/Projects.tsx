@@ -1,16 +1,16 @@
 // Projetos/mês e roteiros (Hub Humaniza dentro do Humaniza OS).
 // Fluxo: 01 Planejamento → 02 Desenvolvimento (Reels, carrossel, estático) → 03 Calendário → 04 Aprovação.
 // Equipe/admin editam; o cliente vê o que foi liberado e aprova, pede ajuste ou sugere outra ordem.
-import { useMemo, useState } from "react";
-import { api, type Attention, type Content, type Me, type Project, type ProjectDetail } from "./api";
+import { useMemo, useState, type ReactNode } from "react";
+import { api, OCCURRENCES, PROOF_CHANNELS, type Attention, type Content, type Me, type Project, type ProjectDetail, type Proof } from "./api";
 import {
   Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, celebrate, compressImage, drivePreview, useLoad, useToast,
 } from "./ui";
 import { StageBar, mainColor } from "./Clients";
-import { PrintButton, PrintProject, defaultSel, type PrintSel } from "./PrintProject";
+import { PrintButton, PrintProject, dateNote, defaultSel, type PrintSel } from "./PrintProject";
 
 const STATUS = ["Bloqueado", "Em desenvolvimento", "Liberado ao cliente", "Aguardando aprovação", "Ajustes solicitados", "Aprovado", "Finalizado"];
-const CONTENT_STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado"];
+const CONTENT_STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado", "Não será postado"];
 const MONTHS = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"];
 
 export function ProjectList({ me, clientId, go }: { me: Me; clientId?: string; go: (p: string) => void }) {
@@ -162,11 +162,13 @@ function StageControls({ me, p, stage, onChange }: { me: Me; p: Project; stage: 
   const [note, setNote] = useState("");
   const [asking, setAsking] = useState(false);
   const [fixing, setFixing] = useState(false);
+  const [proving, setProving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const stageProof = p.stageProofs?.[stage];
   const run = async (fn: () => Promise<unknown>, msg: string) => {
     setBusy(true); setErr("");
-    try { await fn(); onChange(msg); setAsking(false); setFixing(false); setNote(""); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
+    try { await fn(); onChange(msg); setAsking(false); setFixing(false); setProving(false); setNote(""); } catch (x) { setErr(x instanceof Error ? x.message : String(x)); } finally { setBusy(false); }
   };
   const canDecide = status !== "Bloqueado" && status !== "Aprovado" && status !== "Finalizado";
   return (
@@ -186,11 +188,14 @@ function StageControls({ me, p, stage, onChange }: { me: Me; p: Project; stage: 
         )}
         {canDecide && (me.role === "client" || status === "Liberado ao cliente" || status === "Aguardando aprovação") && (
           <>
-            <Button small variant="green" disabled={busy} onClick={() => run(() => api.decide(p._id, { decision: "approve", stage }), "Etapa aprovada.")}>Aprovar etapa</Button>
+            <Button small variant="green" disabled={busy} onClick={() => me.role === "client" ? run(() => api.decide(p._id, { decision: "approve", stage }), "Etapa aprovada.") : setProving(true)}>{me.role === "client" ? "Aprovar etapa" : "Registrar aprovação do cliente"}</Button>
             <Button small variant="yellow" disabled={busy} onClick={() => setAsking(!asking)}>Solicitar ajuste</Button>
           </>
         )}
       </div>
+      {stageProof && <ProofBadge proof={stageProof} label="Etapa aprovada pela equipe em nome do cliente" />}
+      {proving && <ProofModal title="Registrar aprovação da etapa" intro="Você está aprovando esta etapa em nome do cliente. Registre como ele aprovou: fica salvo no histórico e o cliente vê." busy={busy}
+        onClose={() => setProving(false)} onConfirm={(proof) => run(() => api.decide(p._id, { decision: "approve", stage, proof }), "Aprovação do cliente registrada.")} />}
       {fixing && (
         <div className="grid gap-2 rounded-control border border-emerald-400/30 bg-emerald-400/5 p-3">
           <Area label="Recado para o cliente (opcional)" value={note} onChange={setNote} rows={2} placeholder="Ex.: Ajustamos os temas da semana 2 como pedido." />
@@ -344,6 +349,7 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
   const lastFix = c.clientApproval === "Ajuste feito" ? c.adjustLog?.[0] : undefined;
   const [asking, setAsking] = useState(false);
   const [editingAtt, setEditingAtt] = useState<Attention | null>(null);
+  const [recording, setRecording] = useState(false);
   const [fixing, setFixing] = useState(false);
   const [reply, setReply] = useState("");
   const [busy, setBusy] = useState(false);
@@ -381,6 +387,7 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
           <Button small variant="green" disabled={busy} onClick={() => run(() => api.resolveAttention(c._id, a.id), "Pedido de atenção resolvido.")}>Resolvido</Button>
         </div>
       ))}
+      <DecisionInfo c={c} />
       <Media c={c} />
       {staff && pendingAdjust && (fixing ? (
         <div className="no-print mt-2 grid gap-2 rounded-control border border-amber-400/30 bg-amber-400/5 p-3">
@@ -402,11 +409,13 @@ function ContentCard({ me, p, c, onOpen, onMove, onChange }: { me: Me; p: Projec
         {c.driveLink && <a href={c.driveLink} target="_blank" rel="noreferrer" className="text-xs text-[#c9c7ff] underline">Drive</a>}
         {c.referenceLink && <a href={c.referenceLink} target="_blank" rel="noreferrer" className="text-xs text-[#c9c7ff] underline">Referência</a>}
         {staff && pendingAdjust && !fixing && <Button small variant="green" onClick={() => setFixing(true)}>✔ Ajuste feito</Button>}
+        {staff && <Button small variant="ghost" onClick={() => setRecording(true)}>📝 Registrar decisão do cliente</Button>}
         {staff && <Button small variant="ghost" onClick={() => setAsking(true)}>🔔 Pedir atenção</Button>}
         {total > 0 && me.role !== "client" && <span className="ml-auto text-xs text-muted-foreground">{done}/{total} etapas{c.responsible ? ` · ${c.responsible}` : ""}</span>}
         {me.role === "client" && <ClientDecision p={p} c={c} onChange={onChange} />}
       </div>
       {asking && <AskAttention me={me} c={c} onClose={() => setAsking(false)} onDone={() => { setAsking(false); onChange("Pedido de atenção enviado."); }} />}
+      {recording && <RecordDecision p={p} c={c} onClose={() => setRecording(false)} onDone={(m) => { setRecording(false); onChange(m); }} />}
       {editingAtt && <AskAttention me={me} c={c} edit={editingAtt} onClose={() => setEditingAtt(null)} onDone={() => { setEditingAtt(null); onChange("Pedido de atenção atualizado."); }} />}
     </div>
   );
@@ -448,12 +457,13 @@ function AskAttention({ me, c, edit, onClose, onDone }: { me: Me; c: Content; ed
 }
 
 function ClientDecision({ p, c, onChange }: { p: Project; c: Content; onChange: (m?: string) => void }) {
-  const [mode, setMode] = useState<"" | "adjust" | "order">("");
+  const [mode, setMode] = useState<"" | "adjust" | "order" | "reject">("");
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
-  const send = async (decision: "approve" | "adjust" | "order") => {
+  const send = async (decision: "approve" | "adjust" | "order" | "reject") => {
+    if (decision === "reject" && !window.confirm("Reprovar este conteúdo? Ele não será postado nesta data.")) return;
     setBusy(true);
-    try { await api.decide(p._id, { decision, contentId: c._id, note }); onChange(decision === "approve" ? "Conteúdo aprovado." : "Recebemos seu pedido. A equipe vai ajustar."); } finally { setBusy(false); }
+    try { await api.decide(p._id, { decision, contentId: c._id, note }); onChange(decision === "approve" ? "Conteúdo aprovado." : decision === "reject" ? "Conteúdo reprovado. A equipe foi avisada." : "Recebemos seu pedido. A equipe vai ajustar."); } finally { setBusy(false); }
   };
   return (
     <div className="ml-auto grid w-full gap-2 sm:w-auto">
@@ -461,10 +471,11 @@ function ClientDecision({ p, c, onChange }: { p: Project; c: Content; onChange: 
         <Button small variant="green" disabled={busy} onClick={() => send("approve")}>Aprovar</Button>
         <Button small variant="yellow" disabled={busy} onClick={() => setMode(mode === "adjust" ? "" : "adjust")}>Solicitar ajuste</Button>
         <Button small variant="ghost" disabled={busy} onClick={() => setMode(mode === "order" ? "" : "order")}>Sugerir outra ordem</Button>
+        <Button small variant="ghost" disabled={busy} onClick={() => setMode(mode === "reject" ? "" : "reject")}>Não quero este conteúdo</Button>
       </div>
       {mode && (
         <div className="grid gap-2">
-          <Area label={mode === "adjust" ? "O que você quer mudar?" : "Em que posição/data você prefere este conteúdo?"} value={note} onChange={setNote} rows={2} />
+          <Area label={mode === "adjust" ? "O que você quer mudar?" : mode === "reject" ? "Por que não quer este conteúdo? (ele não será postado nesta data)" : "Em que posição/data você prefere este conteúdo?"} value={note} onChange={setNote} rows={2} />
           <div className="flex justify-end"><Button small disabled={busy || !note.trim()} onClick={() => send(mode)}>Enviar</Button></div>
         </div>
       )}
@@ -478,6 +489,7 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
   const [meta, setMeta] = useState({ type: c.type as string, postDate: c.postDate || "", week: c.week || "", status: c.status || "Em criação", responsible: c.responsible ?? "", driveLink: c.driveLink, referenceLink: c.referenceLink, note: c.note ?? "" });
   const [check, setCheck] = useState(c.checklist ?? []);
   const [images, setImages] = useState<string[]>(c.images ?? []);
+  const [occ, setOcc] = useState({ kind: c.occurrence?.kind ?? "", note: c.occurrence?.note ?? "" });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const set = (k: keyof typeof meta) => (v: string) => setMeta({ ...meta, [k]: v });
@@ -513,6 +525,14 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
               ))}
             </div>
           </div>
+          <div className="rounded-control border border-border p-3">
+            <p className="text-sm font-semibold">📝 Observação sobre a data (o cliente vê)</p>
+            <p className="text-xs text-muted-foreground">Registre por que o conteúdo não subiu na data ou o que aconteceu. Aparece no roteiro, no calendário e no PDF.</p>
+            <div className="mt-2 grid gap-2 md:grid-cols-[1fr_2fr]">
+              <Select label="O que aconteceu" value={occ.kind} onChange={(v) => setOcc({ ...occ, kind: v })} options={[{ value: "", label: "Nada a registrar" }, ...OCCURRENCES.map((o) => ({ value: o, label: o }))]} />
+              <Field label="Detalhes" value={occ.note} onChange={(v) => setOcc({ ...occ, note: v })} placeholder="Ex.: aprovação chegou dia 12, postado dia 14." />
+            </div>
+          </div>
           <Area label="Observação interna" value={meta.note} onChange={set("note")} rows={2} />
           <ErrorText>{err}</ErrorText>
           <div className="flex flex-wrap justify-between gap-2">
@@ -521,7 +541,7 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
               <Button disabled={busy} onClick={async () => {
                 setBusy(true); setErr("");
                 try {
-                  const r = await api.updateContent(c._id, { ...meta, fields: f, checklist: check, images });
+                  const r = await api.updateContent(c._id, { ...meta, fields: f, checklist: check, images, occurrence: occ.kind ? occ : null });
                   if (r.posted) celebrate("Postado! 🎉"); else if (r.closed) celebrate("Demanda concluída! 🎉");
                   onChange("Conteúdo salvo.");
                 } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
@@ -534,6 +554,7 @@ function ContentModal({ me, p, c, onClose, onChange }: { me: Me; p: Project; c: 
           {fieldsFor(c.type).map(([k, label]) => (
             <div key={k}><p className="mb-1 text-sm font-semibold text-[#c9c7ff]">{label}</p><div className="rounded-control bg-secondary p-3"><RichView html={c.fields?.[k] ?? ""} /></div></div>
           ))}
+          <DecisionInfo c={c} />
           <Media c={c} big />
           {c.referenceLink && <a href={c.referenceLink} target="_blank" rel="noreferrer" className="text-sm text-[#c9c7ff] underline">Ver referência</a>}
           <ClientDecision p={p} c={c} onChange={onChange} />
@@ -557,10 +578,10 @@ function CalendarStage({ me, p, contents, onChange }: { me: Me; p: Project; cont
         <>
           <div className="mt-4 overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="text-muted-foreground"><tr><th className="p-2">Data</th><th className="p-2">Formato</th><th className="p-2">Tema</th><th className="p-2">Status</th></tr></thead>
+              <thead className="text-muted-foreground"><tr><th className="p-2">Data</th><th className="p-2">Formato</th><th className="p-2">Tema</th><th className="p-2">Status</th><th className="p-2">Observação</th></tr></thead>
               <tbody>
                 {dated.map((c) => (
-                  <tr key={c._id} className="border-t border-border"><td className="p-2 font-semibold">{brDate(c.postDate)}</td><td className="p-2">{TYPE_SHORT[c.type]}</td><td className="p-2">{c.title || "—"}</td><td className="p-2"><Pill>{c.clientApproval || c.status || "Em criação"}</Pill></td></tr>
+                  <tr key={c._id} className="border-t border-border"><td className="p-2 font-semibold">{brDate(c.postDate)}</td><td className="p-2">{TYPE_SHORT[c.type]}</td><td className="p-2">{c.title || "—"}</td><td className="p-2"><Pill>{c.clientApproval || c.status || "Em criação"}</Pill></td><td className={`p-2 text-xs ${dateNote(c)?.tone === "red" ? "text-red-300" : dateNote(c)?.tone === "amber" ? "text-amber-300" : "text-sky-300"}`}>{dateNote(c) ? `${dateNote(c)!.icon} ${dateNote(c)!.text}` : ""}</td></tr>
                 ))}
               </tbody>
             </table>
@@ -768,6 +789,7 @@ function ImagesEditor({ images, onChange, type }: { images: string[]; onChange: 
 
 /** Aprovar todos os conteúdos de uma vez (cliente ou equipe). Os com ajuste pedido ficam de fora. */
 function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; contents: Content[]; onChange: (m?: string) => void }) {
+  const [proving, setProving] = useState(false);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const pending = contents.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes");
@@ -785,6 +807,7 @@ function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; content
       </p>
       <div className="mt-3 flex flex-wrap items-center gap-2">
         <Button variant="green" disabled={busy} onClick={async () => {
+          if (!client) return setProving(true);
           if (!window.confirm(`Aprovar a ideia e o roteiro de ${pending.length} ${pending.length === 1 ? "conteúdo" : "conteúdos"}?\n\nCom isso, a Humaniza começa a produção (captação, edição e artes). As peças prontas você aprova depois, na etapa 04.`)) return;
           setBusy(true); setErr("");
           try {
@@ -795,6 +818,16 @@ function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; content
         }}>{busy ? "Aprovando…" : `✓ Aprovar todos os roteiros (${pending.length})`}</Button>
         {err && <span className="text-sm text-destructive">{err}</span>}
       </div>
+      {proving && <ProofModal title={`Registrar aprovação de ${pending.length} roteiros`} intro="Você está aprovando em nome do cliente. Registre como ele aprovou (canal, data e, se tiver, o print): fica no histórico e aparece para o cliente." busy={busy}
+        onClose={() => setProving(false)} onConfirm={async (proof) => {
+          setBusy(true); setErr("");
+          try {
+            const r = await api.approveAll(p._id, proof);
+            setProving(false);
+            celebrate(r.stageApproved ? "Tudo aprovado! 🎉" : `${r.approved} aprovados! 🎉`);
+            onChange(`${r.approved} roteiros aprovados (registrado: ${proof.channel}).`);
+          } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+        }} />}
     </div>
   );
 }
@@ -809,4 +842,94 @@ const STAGE_NOTICE: Record<string, { icon: string; text: string }> = {
 function StageNotice({ stage }: { stage: keyof typeof STAGE_NOTICE }) {
   const n = STAGE_NOTICE[stage];
   return <p className="mt-3 rounded-control border border-primary/30 bg-primary/5 p-3 text-sm text-muted-foreground"><span className="mr-1">{n.icon}</span><b className="text-foreground">O que você aprova nesta etapa:</b> {n.text}</p>;
+}
+
+/* ---------- registro da decisão do cliente (segurança da agência) ---------- */
+function ProofBadge({ proof, label }: { proof: Proof; label: string }) {
+  return (
+    <p className="mt-2 rounded-control border border-emerald-400/30 bg-emerald-400/5 p-2 text-sm">
+      ✅ <b>{label}</b>: por {proof.channel} em {brDate(proof.date)} · registrado por {proof.by}{proof.note ? <> — {proof.note}</> : null}
+      {proof.imageUrl && <> · <a href={proof.imageUrl} target="_blank" rel="noreferrer" className="text-[#c9c7ff] underline">ver print</a></>}
+    </p>
+  );
+}
+
+/** Mostra a decisão do cliente e o que aconteceu na data. */
+function DecisionInfo({ c }: { c: Content }) {
+  const n = dateNote(c);
+  const proof = c.approvalProof;
+  const label = c.clientApproval === "Reprovado" ? "Reprovado pela equipe em nome do cliente" : c.clientApproval === "Ajustes" ? "Ajuste registrado pela equipe em nome do cliente" : "Aprovado pela equipe em nome do cliente";
+  if (!n && !proof) return null;
+  return (
+    <>
+      {proof && <ProofBadge proof={proof} label={label} />}
+      {n && <p className={`mt-2 rounded-control border p-2 text-sm ${n.tone === "red" ? "border-red-400/40 bg-red-400/5" : n.tone === "amber" ? "border-amber-400/40 bg-amber-400/5" : "border-sky-400/40 bg-sky-400/5"}`}>{n.icon} {n.text}</p>}
+    </>
+  );
+}
+
+/** Campos do comprovante: canal, data, observação e print. */
+function ProofModal({ title, intro, busy, onClose, onConfirm, extra, canConfirm = true }: { title: string; intro: string; busy: boolean; onClose: () => void; onConfirm: (p: Proof) => void; extra?: ReactNode; canConfirm?: boolean }) {
+  const today = new Date(Date.now() - 3 * 3600e3).toISOString().slice(0, 10);
+  const [pf, setPf] = useState<Proof>({ channel: "WhatsApp", date: today, note: "", imageUrl: "", by: "", at: "" });
+  const [up, setUp] = useState("");
+  return (
+    <Modal title={title} onClose={onClose}>
+      <div className="grid gap-3">
+        <p className="text-sm text-muted-foreground">{intro}</p>
+        {extra}
+        <div className="grid gap-2 sm:grid-cols-2">
+          <Select label="Como o cliente decidiu" value={pf.channel} onChange={(v) => setPf({ ...pf, channel: v })} options={PROOF_CHANNELS} />
+          <Field label="Data" type="date" value={pf.date} onChange={(v) => setPf({ ...pf, date: v })} />
+        </div>
+        <Area label="Observação (opcional)" value={pf.note} onChange={(v) => setPf({ ...pf, note: v })} rows={2} placeholder="Ex.: cliente respondeu “pode seguir com todos” no grupo às 15h." />
+        <div className="flex flex-wrap items-center gap-3">
+          <label className="cursor-pointer rounded-control border border-dashed border-primary/60 bg-primary/10 px-3 py-2 text-sm font-semibold text-[#c9c7ff] hover:bg-primary/20">
+            {up || (pf.imageUrl ? "Trocar print" : "📎 Anexar print (opcional)")}
+            <input type="file" accept="image/png,image/jpeg,image/webp" className="hidden" onChange={async (e) => {
+              const f = e.target.files?.[0]; e.target.value = "";
+              if (!f) return;
+              setUp("Enviando…");
+              try { setPf({ ...pf, imageUrl: await api.upload(await compressImage(f)) }); } catch { /* segue sem print */ } finally { setUp(""); }
+            }} />
+          </label>
+          {pf.imageUrl && <img src={pf.imageUrl} alt="Print" className="h-20 rounded-control border border-border" />}
+        </div>
+        <div className="flex justify-end gap-2">
+          <Button variant="ghost" onClick={onClose}>Cancelar</Button>
+          <Button variant="green" disabled={busy || !!up || !pf.date || !canConfirm} onClick={() => onConfirm(pf)}>{busy ? "Salvando…" : "Confirmar e registrar"}</Button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/** A equipe registra a decisão do cliente num conteúdo (aprovou, pediu ajuste ou reprovou), com comprovante. */
+function RecordDecision({ p, c, onClose, onDone }: { p: Project; c: Content; onClose: () => void; onDone: (m: string) => void }) {
+  const [decision, setDecision] = useState<"approve" | "adjust" | "reject">("approve");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const needsNote = decision !== "approve";
+  return (
+    <ProofModal title={`Decisão do cliente: ${c.title || "conteúdo"}`} busy={busy} canConfirm={!needsNote || !!note.trim()}
+      intro="Use quando o cliente decidiu fora do sistema (WhatsApp, ligação, reunião). Fica registrado com canal, data e print, e o cliente vê."
+      onClose={onClose}
+      extra={<>
+        <div className="flex flex-wrap gap-2">
+          {([["approve", "✓ Aprovou"], ["adjust", "✎ Pediu ajuste"], ["reject", "✖ Reprovou (não postar)"]] as const).map(([v, l]) => (
+            <button key={v} type="button" onClick={() => setDecision(v)} className={`rounded-full px-3 py-1.5 text-sm font-semibold ring-1 ${decision === v ? "bg-primary text-white ring-primary" : "ring-border"}`}>{l}</button>
+          ))}
+        </div>
+        {needsNote && <Area label={decision === "adjust" ? "O que o cliente pediu para mudar" : "Motivo da reprovação"} value={note} onChange={setNote} rows={2} />}
+        <ErrorText>{err}</ErrorText>
+      </>}
+      onConfirm={async (proof) => {
+        setBusy(true); setErr("");
+        try {
+          await api.decide(p._id, { decision, contentId: c._id, note, proof });
+          onDone(decision === "approve" ? "Aprovação do cliente registrada." : decision === "adjust" ? "Pedido de ajuste do cliente registrado." : "Reprovação do cliente registrada.");
+        } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+      }} />
+  );
 }

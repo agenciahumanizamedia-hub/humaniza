@@ -64,3 +64,19 @@ export const STAGE_STATUS = [
   "Aprovado",
   "Finalizado",
 ];
+
+/* ---------- registro de decisão do cliente feita pela equipe (segurança da agência) ---------- */
+export const PROOF_CHANNELS = ["WhatsApp", "Ligação", "Reunião", "E-mail", "Presencial", "Outro"];
+export type Proof = { channel: string; date: string; note: string; imageUrl: string; by: string; at: string };
+/** Lê o comprovante enviado pela equipe. Obrigatório quando a equipe decide em nome do cliente. */
+export function readProof(b: any, byName: string, required: boolean): Proof | null {
+  const p = b?.proof;
+  if (!p || typeof p !== "object") { if (required) throw new ProofError(); return null; }
+  const channel = String(p.channel ?? "").slice(0, 30);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(String(p.date ?? "")) ? String(p.date) : "";
+  if (!PROOF_CHANNELS.includes(channel) || !date) { if (required) throw new ProofError(); return null; }
+  const imageUrl = /^https:\/\//.test(String(p.imageUrl ?? "")) ? String(p.imageUrl).slice(0, 1000) : "";
+  return { channel, date, note: String(p.note ?? "").slice(0, 1000).trim(), imageUrl, by: byName, at: new Date().toISOString() };
+}
+export class ProofError extends Error { constructor() { super("Registre como o cliente decidiu (canal e data) antes de salvar em nome dele."); } }
+export const proofText = (p: Proof) => `registrado pela equipe: cliente decidiu por ${p.channel} em ${p.date.slice(8, 10)}/${p.date.slice(5, 7)}/${p.date.slice(0, 4)}${p.note ? ` — ${p.note}` : ""}${p.imageUrl ? " (print anexado)" : ""}`;

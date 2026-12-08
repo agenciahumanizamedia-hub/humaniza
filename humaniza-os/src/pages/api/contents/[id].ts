@@ -10,7 +10,8 @@ import { loadContentFor } from "../../../server/projects";
 import { markContentDone } from "../../../server/auto-demands";
 
 const FIELDS = ["tema", "objetivo", "gancho", "desenvolvimento", "slides", "mensagem", "legenda", "cta"];
-const STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado"];
+const STATUS = ["Em criação", "Aguardando aprovação", "Aprovado", "Ajustes", "Em produção", "Agendado", "Postado", "Não será postado"];
+const OCCURRENCES = ["Cliente atrasou a aprovação", "Cliente reprovou o conteúdo", "Cliente pediu para não postar", "Cliente pediu para mudar a data", "Outro"];
 const url = (v: unknown) => {
   const s = str(v, 1000);
   return !s || /^https?:\/\//.test(s) ? s : "https://" + s;
@@ -36,6 +37,10 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
     changes.status = str(b.status, 40);
   }
   if ("responsible" in b) changes.responsible = str(b.responsible, 200);
+  if ("occurrence" in b) {
+    const o = b.occurrence;
+    changes.occurrence = o && OCCURRENCES.includes(str(o.kind, 60)) ? { kind: str(o.kind, 60), note: str(o.note, 1000), by: access.name, at: new Date().toISOString() } : null;
+  }
   if (Array.isArray(b.images)) changes.images = b.images.map((u: unknown) => str(u, 1000)).filter((u: string) => /^https:\/\//.test(u)).slice(0, 12);
   if ("note" in b) changes.note = str(b.note, 4000);
   if ("driveLink" in b) changes.driveLink = url(b.driveLink);
