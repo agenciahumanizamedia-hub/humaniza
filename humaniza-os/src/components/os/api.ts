@@ -53,6 +53,7 @@ export interface Project {
   approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string   stageProofs?: Record<string, Proof>;
 } | null;
   productionNote: string; approvalNotes: string;
+  stageProofs?: Record<string, Proof>;
 }
 export interface ProjectDetail { project: Project; client: Pick<Client, "_id" | "name" | "logoUrl" | "coverUrl" | "brand" | "instagram">; contents: Content[] }
 export interface CalEvent {
