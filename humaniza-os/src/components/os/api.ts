@@ -138,8 +138,38 @@ export interface Pauta {
   occupied: { date: string; type: string; title: string }[]; history: number; aiReady: boolean;
 }
 
+const RETURN_KEY = "hz_return";
+let leaving = false;
+
+/** Sessão expirou: guarda a tela atual e abre o login; depois do login volta para ela. */
+export function goToLogin() {
+  if (leaving || typeof window === "undefined") return;
+  leaving = true;
+  const here = window.location.pathname + window.location.hash;
+  try { localStorage.setItem(RETURN_KEY, JSON.stringify({ path: here, at: Date.now() })); } catch { /* sem storage: vale o returnTo */ }
+  window.location.href = `/login?returnTo=${encodeURIComponent(here)}`;
+}
+
+/** Na volta do login, se o endereço perdeu a tela (#/...), restaura a que estava aberta. */
+export function restoreReturnScreen() {
+  try {
+    const raw = localStorage.getItem(RETURN_KEY);
+    if (!raw) return;
+    localStorage.removeItem(RETURN_KEY);
+    const { path, at } = JSON.parse(raw) as { path: string; at: number };
+    if (Date.now() - at > 6 * 60 * 60 * 1000) return; // guardada há mais de 6 h: ignora
+    const i = path.indexOf("#");
+    if (i < 0 || path.slice(0, i) !== window.location.pathname) return;
+    if (!window.location.hash || window.location.hash === "#" || window.location.hash === "#/") window.location.hash = path.slice(i);
+  } catch { /* nada a restaurar */ }
+}
+
 async function call<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, { ...init, headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) }, credentials: "same-origin" });
+  if (res.status === 401) {
+    goToLogin();
+    throw new ApiError(401, "Sua sessão expirou. Abrindo o login…");
+  }
   const body = await res.json().catch(() => ({}));
   if (!res.ok) throw new ApiError(res.status, (body as any).error ?? "Falha ao carregar.");
   return body as T;

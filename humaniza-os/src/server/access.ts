@@ -110,7 +110,13 @@ export function requireModule(access: Access, ...modules: TeamModule[]): void {
 /** Igual a getAccess, mas interrompe com 401/403. `roles` limita quem pode usar o endpoint. */
 export async function requireAccess(roles: Role[] = ["admin", "team", "client"]): Promise<Access> {
   const access = await getAccess();
-  if (!access) throw new HttpError(401, "Faça login com um acesso liberado pela Humaniza.");
+  if (!access) {
+    // 401 = sessão expirada / não logado (o painel leva para o login e volta para a mesma tela).
+    // 403 = logado, mas o e-mail ainda não tem acesso liberado.
+    const member = await currentMember();
+    if (!member?.email) throw new HttpError(401, "Sua sessão expirou. Entre novamente.");
+    throw new HttpError(403, "Faça login com um acesso liberado pela Humaniza.");
+  }
   if (!roles.includes(access.role)) throw new HttpError(403, "Seu perfil não tem acesso a esta área.");
   return access;
 }

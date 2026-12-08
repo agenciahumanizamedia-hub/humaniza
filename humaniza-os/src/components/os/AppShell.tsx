@@ -3,7 +3,7 @@
 // dados permitidos.
 import { useEffect, useState } from "react";
 import { useMember } from "../../hooks/members/useMember";
-import { api, ApiError, can, isOwner, TEAM_MODULES, type Me, type Role, type TeamModule, type User } from "./api";
+import { api, ApiError, goToLogin, restoreReturnScreen, can, isOwner, TEAM_MODULES, type Me, type Role, type TeamModule, type User } from "./api";
 import { Button, Card, Field, Modal, Panel, Pill, Skeleton, useLoad, useRoute } from "./ui";
 import { ClientPage, ClientsList, mainColor } from "./Clients";
 import { ProjectList, ProjectPage } from "./Projects";
@@ -54,9 +54,10 @@ export default function AppShell() {
   useEffect(() => {
     if (loading) return;
     if (!loggedIn) {
-      window.location.href = "/login?returnTo=/painel";
+      goToLogin();
       return;
     }
+    restoreReturnScreen();
     api
       .me()
       .then((m) => {
@@ -65,7 +66,8 @@ export default function AppShell() {
       })
       .catch((e) => {
         setMessage(e instanceof Error ? e.message : String(e));
-        setState(e instanceof ApiError && (e.status === 401 || e.status === 403) ? "blocked" : "error");
+        if (e instanceof ApiError && e.status === 401) return; // já indo para o login
+        setState(e instanceof ApiError && e.status === 403 ? "blocked" : "error");
       });
   }, [loading, loggedIn]);
 
