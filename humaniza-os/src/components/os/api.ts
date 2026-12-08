@@ -177,6 +177,7 @@ export const api = {
   resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),
   attentionList: (all = false) => call<Attention[]>(`/api/atencao${all ? "?todos=1" : ""}`),
   adjustDone: (contentId: string, reply: string) => call<{ ok: true; closed: number }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
+  approveAll: (projectId: string) => call<{ ok: true; approved: number; pendingAdjust: number; stageApproved: boolean }>(`/api/projects/${projectId}/acao`, send("POST", { decision: "approveAll" })),
   decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done"; note?: string; stage?: string; contentId?: string }) =>
     call<{ ok: true }>(`/api/projects/${id}/acao`, send("POST", data)),
   contents: (params: { month?: string; clientId?: string; trash?: boolean }) =>

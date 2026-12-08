@@ -296,6 +296,7 @@ function Production({ me, p, contents, brandColor, onChange, onLocal }: {
               <Button small disabled={adding} onClick={() => add("estatico")}>+ Estático</Button>
             </div>
           )}
+          <ApproveAll me={me} p={p} contents={contents} onChange={onChange} />
           <p className="mt-3 text-xs text-muted-foreground">{list.length} de {contents.length} conteúdos</p>
           {view === "grade" ? (
             <div className="mx-auto mt-3 grid max-w-xl grid-cols-3 gap-1">
@@ -757,6 +758,39 @@ function ImagesEditor({ images, onChange, type }: { images: string[]; onChange: 
       )}
       {err && <p className="mt-2 text-sm text-destructive">{err}</p>}
       <p className="mt-2 text-[11px] text-muted-foreground">As imagens entram no roteiro quando você clicar em “Salvar”.</p>
+    </div>
+  );
+}
+
+/** Aprovar todos os conteúdos de uma vez (cliente ou equipe). Os com ajuste pedido ficam de fora. */
+function ApproveAll({ me, p, contents, onChange }: { me: Me; p: Project; contents: Content[]; onChange: (m?: string) => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const pending = contents.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes");
+  const adjusts = contents.filter((c) => c.clientApproval === "Ajustes" || c.status === "Ajustes").length;
+  if (!pending.length) return null;
+  const client = me.role === "client";
+  return (
+    <div className="no-print mt-4 rounded-control border border-emerald-400/40 bg-emerald-400/5 p-4">
+      <p className="font-bold">✓ Aprovar tudo de uma vez</p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {client
+          ? "Leia os conteúdos abaixo. Se estiver tudo certo, clique em “Aprovar todos”. Se quiser mudar algum, abra só aquele conteúdo e clique em “Solicitar ajuste” antes; os que pedirem ajuste não entram na aprovação."
+          : "Registra a aprovação de todos os conteúdos que ainda estão esperando (por exemplo, quando o cliente aprovou tudo pelo WhatsApp). Os com ajuste pedido ficam de fora."}
+        {adjusts > 0 && <> <b className="text-amber-300">{adjusts} com ajuste pedido</b> {adjusts === 1 ? "fica" : "ficam"} de fora.</>}
+      </p>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button variant="green" disabled={busy} onClick={async () => {
+          if (!window.confirm(`Aprovar ${pending.length} ${pending.length === 1 ? "conteúdo" : "conteúdos"} de uma vez?`)) return;
+          setBusy(true); setErr("");
+          try {
+            const r = await api.approveAll(p._id);
+            celebrate(r.stageApproved ? "Tudo aprovado! 🎉" : `${r.approved} aprovados! 🎉`);
+            onChange(r.stageApproved ? "Todos os conteúdos aprovados. O Desenvolvimento ficou aprovado." : `${r.approved} conteúdos aprovados.${r.pendingAdjust ? ` ${r.pendingAdjust} com ajuste continuam pendentes.` : ""}`);
+          } catch (x) { setErr(x instanceof Error ? x.message : String(x)); setBusy(false); }
+        }}>{busy ? "Aprovando…" : `✓ Aprovar todos (${pending.length})`}</Button>
+        {err && <span className="text-sm text-destructive">{err}</span>}
+      </div>
     </div>
   );
 }

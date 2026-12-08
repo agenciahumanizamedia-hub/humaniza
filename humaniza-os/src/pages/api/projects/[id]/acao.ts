@@ -25,10 +25,38 @@ export const POST: APIRoute = handle(async (request, { params }) => {
   const b = await readJson(request);
   const decision = str(b.decision, 20);
   const note = str(b.note, 3000);
-  if (!["approve", "adjust", "order", "done"].includes(decision)) throw new HttpError(400, "Ação inválida.");
+  if (!["approve", "adjust", "order", "done", "approveAll"].includes(decision)) throw new HttpError(400, "Ação inválida.");
   if (decision === "done" && access.role === "client") throw new HttpError(403, "Só a equipe marca o ajuste como feito.");
   if ((decision === "adjust" || decision === "order") && !note) throw new HttpError(400, "Escreva o que precisa mudar.");
   const who = access.role === "client" ? `${access.name} (cliente)` : access.name;
+
+  // Aprovar todos os conteúdos de uma vez (os que estão com ajuste pedido ficam de fora).
+  if (decision === "approveAll") {
+    if (access.role === "client" && (!project.productionStatus || project.productionStatus === "Bloqueado")) throw new HttpError(403, "Os roteiros ainda não foram liberados.");
+    const all = (await find(COLLECTIONS.contents, { projectId: project._id }, { limit: 300 }))
+      .filter((c) => !c.trashedAt && (access.role !== "client" || contentVisibleToClient(project, c)));
+    const todo = all.filter((c) => c.clientApproval !== "Aprovado" && c.clientApproval !== "Ajustes" && c.status !== "Ajustes");
+    if (!todo.length) throw new HttpError(400, "Não há conteúdos esperando aprovação.");
+    const now = new Date().toISOString();
+    for (const c of todo) {
+      const fresh = { ...c, clientApproval: "Aprovado", clientNote: "", clientActionAt: now, status: ["Agendado", "Postado", "Em produção"].includes(c.status) ? c.status : "Aprovado" };
+      await patch(COLLECTIONS.contents, c._id, { clientApproval: fresh.clientApproval, clientNote: "", clientActionAt: now, status: fresh.status });
+      try { await markContentDone("ajuste", fresh); await addContentToDemand("producao", fresh, access.email); } catch (e) { console.warn("auto demand", e); }
+    }
+    const pendingAdjust = all.filter((c) => c.clientApproval === "Ajustes" || c.status === "Ajustes").length;
+    const changes: Record<string, any> = {};
+    let text = `aprovou ${todo.length} ${todo.length === 1 ? "conteúdo" : "conteúdos"} de uma vez`;
+    if (!pendingAdjust && project.productionStatus !== "Aprovado" && project.productionStatus !== "Finalizado") {
+      changes.productionStatus = "Aprovado";
+      const next = NEXT.production;
+      if (next && (!project[next[0]] || project[next[0]] === "Bloqueado")) changes[next[0]] = next[1];
+      text += " e o Desenvolvimento ficou aprovado";
+    } else if (pendingAdjust) text += ` (${pendingAdjust} com ajuste pedido ficaram de fora)`;
+    changes.history = [historyLine(who, text), ...(project.history ?? [])].slice(0, 300);
+    await patch(COLLECTIONS.projects, project._id, changes);
+    await logActivity(access, { action: "project.approveAll", description: `${who} ${text} (${project.period}).`, entityType: "project", entityId: project._id, clientId: client._id, visibleToClient: true });
+    return json({ ok: true, approved: todo.length, pendingAdjust, stageApproved: !!changes.productionStatus });
+  }
 
   if (b.contentId) {
     const content = await getOne(COLLECTIONS.contents, str(b.contentId, 100));
