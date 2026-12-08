@@ -1,5 +1,6 @@
 // Respostas padronizadas dos endpoints e leitura segura do corpo da requisição.
 import { HttpError } from "./access";
+import { previewCookieValue, runWithRequest } from "./preview";
 
 export function json(data: unknown, status = 200): Response {
   return new Response(JSON.stringify(data), {
@@ -12,7 +13,11 @@ export function json(data: unknown, status = 200): Response {
 export function handle(fn: (request: Request, ctx: { params: Record<string, string | undefined>; url: URL }) => Promise<Response>) {
   return async ({ request, params, url }: { request: Request; params: Record<string, string | undefined>; url: URL }) => {
     try {
-      return await fn(request, { params: params ?? {}, url: url ?? new URL(request.url) });
+      const u = url ?? new URL(request.url);
+      // Na visualização como cliente nada é salvo (só sair dela, em /api/me/visao).
+      if (previewCookieValue(request) && !["GET", "HEAD"].includes(request.method) && u.pathname !== "/api/me/visao")
+        return json({ error: "Você está vendo o portal como o cliente. Nada é salvo nesta visualização: clique em “Sair da visualização” para voltar." }, 403);
+      return await runWithRequest(request, () => fn(request, { params: params ?? {}, url: u }));
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message }, e.status);
       if (e instanceof Error && e.message === "not-found") return json({ error: "Item não encontrado." }, 404);

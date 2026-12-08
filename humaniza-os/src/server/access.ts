@@ -8,6 +8,7 @@
 //   3. Cada endpoint chama `requireAccess()` e filtra os dados pelo perfil antes de responder.
 import { members } from "@wix/members";
 import { find, getOne, COLLECTIONS, type Row } from "./db";
+import { currentPreviewClientId } from "./preview";
 
 export type Role = "admin" | "team" | "client";
 
@@ -33,6 +34,7 @@ export interface Access {
   clientId: string | null; // só para perfil client
   permission: string; // Operacional | Líder | Gestor (equipe)
   modules: TeamModule[]; // áreas liberadas (só conta para a equipe; admin tem tudo)
+  preview?: boolean; // admin vendo o portal como o cliente (só leitura)
 }
 
 /** Conta principal da agência: a primeira, que pode tudo. Só ela mexe em outros administradores e
@@ -75,6 +77,11 @@ export async function getAccess(): Promise<Access | null> {
   const role = norm(user.role) as Role;
   if (!["admin", "team", "client"].includes(role)) return null;
   if (role === "client" && !user.clientId) return null;
+  const previewId = role === "admin" ? currentPreviewClientId() : null;
+  if (previewId) {
+    const client = await getOne(COLLECTIONS.clients, previewId).catch(() => null);
+    if (client) return { userId: user._id, memberId: member.id, email: member.email, name: user.name || member.name, role: "client", clientId: client._id, permission: "", modules: [], preview: true };
+  }
   return {
     userId: user._id,
     memberId: member.id,

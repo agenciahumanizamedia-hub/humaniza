@@ -190,6 +190,7 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
           {me.role === "admin" && <SyncButton client={c} onDone={perf.reload} />}
           {me.role === "admin" && <Button small variant="ghost" onClick={() => setConnect(true)}>Conexões do Meta</Button>}
           {me.role === "admin" && <Button small variant="ghost" onClick={() => setConnectExt(true)}>Conexões Google e TikTok</Button>}
+          {me.role === "admin" && <OpenAsClient id={c._id} />}
         </div>
       )}
       <VisibilityProvider key={c._id} me={me} client={c}>
@@ -462,5 +463,21 @@ function ClientData({ client, onSaved }: { client: Client; onSaved: () => void }
         </div>
       </Card>
     </div>
+  );
+}
+
+/** Abre o portal inteiro como este cliente vê (só leitura). O servidor responde como se fosse o cliente. */
+function OpenAsClient({ id }: { id: string }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  return (
+    <span className="inline-flex items-center gap-2">
+      {err && <span className="text-xs text-red-300">{err}</span>}
+      <Button small variant="ghost" disabled={busy} onClick={async () => {
+        setBusy(true); setErr("");
+        try { await api.startClientView(id); window.location.hash = ""; window.location.reload(); }
+        catch (e) { setErr(e instanceof Error ? e.message : String(e)); setBusy(false); }
+      }}>👀 Abrir o portal do cliente</Button>
+    </span>
   );
 }

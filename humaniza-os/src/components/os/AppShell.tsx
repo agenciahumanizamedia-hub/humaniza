@@ -111,12 +111,14 @@ export default function AppShell() {
   const items = NAV[me.role].filter((i) => me.role !== "team" || !NEEDS[i.id] || can(me, NEEDS[i.id]));
   const current = items.find((i) => i.id === active) ?? items[0];
   return (
+    <>
+    {me.preview && <ClientViewBanner name={me.previewName || me.name} />}
     <div className="os-shell grid gap-4 lg:grid-cols-[230px_1fr] lg:gap-6">
       {/* Computador: menu lateral */}
       <aside className="no-print hidden h-fit rounded-lg border border-border bg-card p-4 lg:sticky lg:top-24 lg:block">
         <p className="font-semibold">{me.name}</p>
         <p className="text-xs text-muted-foreground">{ROLE_LABEL[me.role]}</p>
-        <MyPasswordButton />
+        {!me.preview && <MyPasswordButton />}
         <nav className="mt-4 flex flex-col gap-1">
           {items.map((item) => (
             <button key={item.id} type="button" onClick={() => go(item.id)}
@@ -129,6 +131,23 @@ export default function AppShell() {
       {/* Celular: barra de atalhos no rodapé + menu completo */}
       <MobileNav items={items} active={active} current={current} me={me} go={go} />
       <section className="min-w-0">{page ?? <p className="text-muted-foreground">Seu perfil não tem acesso a esta área.</p>}</section>
+    </div>
+    </>
+  );
+}
+
+/** Faixa que aparece quando a agência está vendo o portal como o cliente. */
+function ClientViewBanner({ name }: { name: string }) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <div className="hz-preview-banner no-print mb-4 flex flex-wrap items-center justify-between gap-2 rounded-control border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 text-sm">
+      <span>👀 <b>Você está vendo o portal como {name} vê.</b> <span className="text-muted-foreground">Nada é salvo nesta visualização.</span></span>
+      <button type="button" disabled={busy} onClick={async () => {
+        setBusy(true);
+        await api.endClientView().catch(() => null);
+        window.location.hash = "";
+        window.location.reload();
+      }} className="rounded-full bg-emerald-400 px-3 py-1 text-xs font-bold text-black">{busy ? "Saindo…" : "Sair da visualização"}</button>
     </div>
   );
 }

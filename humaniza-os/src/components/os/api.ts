@@ -15,7 +15,7 @@ export const TEAM_MODULES: { id: TeamModule; label: string; hint: string }[] = [
 /** Conta principal da agência (a primeira): só ela mexe em outros administradores. */
 export const OWNER_EMAIL = "agenciahumanizamedia@gmail.com";
 export const isOwner = (email?: string | null) => String(email ?? "").trim().toLowerCase() === OWNER_EMAIL;
-export interface Me { name: string; email: string; role: Role; clientId: string | null; permission: string; modules?: TeamModule[] }
+export interface Me { name: string; email: string; role: Role; clientId: string | null; permission: string; modules?: TeamModule[]; preview?: boolean; previewName?: string }
 /** A pessoa pode usar esta área? Admin sempre; equipe conforme liberado; cliente não usa áreas da equipe. */
 export const can = (me: Me, m: TeamModule) => me.role === "admin" || (me.role === "team" && (me.modules ?? []).includes(m));
 export interface BrandColor { hex: string; name: string; role: string }
@@ -153,6 +153,8 @@ const q = (params: Record<string, string | undefined>) => {
 export const api = {
   importHub: () => call<{ clientes: number; projetos: number; conteudos: number; briefing: number; lidosDoHub: Record<string, number> }>("/api/admin/importar-hub", send("POST", {})),
   me: () => call<Me>("/api/me"),
+  startClientView: (clientId: string) => call<{ ok: true; clientName: string }>("/api/me/visao", send("POST", { clientId })),
+  endClientView: () => call<{ ok: true }>("/api/me/visao", send("DELETE")),
   clients: () => call<Client[]>("/api/clients"),
   client: (id: string) => call<Client>(`/api/clients/${id}`),
   createClient: (data: Record<string, string>) => call<{ _id: string }>("/api/clients", send("POST", data)),
