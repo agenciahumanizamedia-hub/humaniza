@@ -15,7 +15,7 @@ export function TeamPage({ go }: { go: (p: string) => void }) {
       </div>
       <ErrorText>{team.error}</ErrorText>
       {!team.data && <Skeleton />}
-      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+      <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 [&>*]:min-w-0">
         {team.data?.map((t) => {
           const mine = (demands.data ?? []).filter((d) => d.assignees.includes(t.email));
           const open = mine.filter((d) => d.column !== "Concluído");
@@ -34,8 +34,8 @@ export function TeamPage({ go }: { go: (p: string) => void }) {
                 <div className="rounded-control bg-secondary p-2"><b className="text-xl">{serves.length}</b><p className="text-[11px] text-muted-foreground">clientes</p></div>
               </div>
               {open.length > 0 && (
-                <ul className="mt-3 grid gap-1 text-sm">
-                  {open.slice(0, 4).map((d) => <li key={d._id} className="flex justify-between gap-2"><span className="truncate">{d.title}</span><span className="text-xs text-muted-foreground">{d.column}</span></li>)}
+                <ul className="mt-3 grid min-w-0 gap-1 text-sm">
+                  {open.slice(0, 4).map((d) => <li key={d._id} className="flex min-w-0 justify-between gap-2"><span className="min-w-0 flex-1 truncate" title={d.title}>{d.title}</span><span className="shrink-0 whitespace-nowrap text-xs text-muted-foreground">{d.column}</span></li>)}
                 </ul>
               )}
             </Card>
