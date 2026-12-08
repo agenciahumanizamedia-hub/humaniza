@@ -50,8 +50,7 @@ export interface Attention { id: string; to: string; toName: string; by: string;
   contentId?: string; projectId?: string; title?: string; type?: string; clientId?: string; clientName?: string }
 export interface Project {
   _id: string; clientId: string; period: string; periodSort: string; strategicStatus: string; productionStatus: string; calendarStatus: string;
-  approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string   stageProofs?: Record<string, Proof>;
-} | null;
+  approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string } | null;
   productionNote: string; approvalNotes: string;
   stageProofs?: Record<string, Proof>;
 }
