@@ -318,10 +318,10 @@ function ImportBox() {
 }
 
 /** Mostra uma senha gerada UMA vez, com botão de copiar e o texto pronto para mandar à pessoa. */
-function PasswordCard({ name, email, password, onClose }: { name: string; email: string; password: string; onClose: () => void }) {
+function PasswordCard({ name, email, password, phone, onClose }: { name: string; email: string; password: string; phone?: string; onClose: () => void }) {
   const [copied, setCopied] = useState("");
   const site = typeof window !== "undefined" ? window.location.origin : "";
-  const message = `Olá, ${name.split(" ")[0]}! Seu acesso ao Portal Humaniza está pronto.\n\nEndereço: ${site}/login\nE-mail: ${email}\nSenha: ${password}\n\nDepois de entrar, você pode trocar a senha em “Trocar minha senha”.`;
+  const message = `Olá, ${name.split(" ")[0]}! Seu acesso ao Portal Humaniza está pronto.\n\nEndereço: ${site}/login\nE-mail: ${email}${phone ? `\nOu entre com o telefone: ${phone}` : ""}\nSenha: ${password}\n\nDepois de entrar, você pode trocar a senha em “Trocar minha senha”.`;
   const copy = async (text: string, what: string) => {
     try {
       await navigator.clipboard.writeText(text);
@@ -349,13 +349,13 @@ function AccessView({ me }: { me: Me }) {
   const owner = isOwner(me.email);
   const users = useLoad(api.users);
   const clients = useLoad(api.clients);
-  const [form, setForm] = useState({ name: "", email: "", role: "team", clientId: "", jobTitle: "", permission: "Operacional" });
+  const [form, setForm] = useState({ name: "", email: "", phone: "", role: "team", clientId: "", jobTitle: "", permission: "Operacional" });
   const [modules, setModules] = useState<TeamModule[]>(TEAM_MODULES.map((m) => m.id));
   const [teamClients, setTeamClients] = useState<string[]>([]);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [msg, setMsg] = useState("");
   const [saving, setSaving] = useState(false);
-  const [shown, setShown] = useState<{ name: string; email: string; password: string } | null>(null);
+  const [shown, setShown] = useState<{ name: string; email: string; password: string; phone?: string } | null>(null);
   const [busyRow, setBusyRow] = useState("");
   const [rowMsg, setRowMsg] = useState<{ id: string; text: string; error?: boolean } | null>(null);
   const clientName = (id: string | null) => clients.data?.find((c) => c._id === id)?.name ?? "";
@@ -371,12 +371,12 @@ function AccessView({ me }: { me: Me }) {
     try {
       const r = await api.grantAccess(form.role === "team" ? { ...form, modules, clientIds: teamClients } : form);
       if (r.password) {
-        setShown({ name: form.name, email: r.email, password: r.password });
+        setShown({ name: form.name, email: r.email, password: r.password, phone: form.phone });
         setMsg("Acesso liberado.");
       } else {
         setMsg(`Acesso liberado, mas a senha não foi criada (${r.passwordMessage || "erro do Wix"}). Use “Enviar e-mail para criar senha” na lista abaixo.`);
       }
-      setForm({ ...form, name: "", email: "", jobTitle: "" });
+      setForm({ ...form, name: "", email: "", phone: "", jobTitle: "" });
       setTeamClients([]);
       users.reload();
     } catch (err) {
@@ -392,7 +392,7 @@ function AccessView({ me }: { me: Me }) {
     setRowMsg(null);
     try {
       const r = await api.resetPassword(u._id);
-      setShown({ name: u.name, email: r.email, password: r.password });
+      setShown({ name: u.name, email: r.email, password: r.password, phone: u.phone ?? "" });
       window.scrollTo({ top: 0, behavior: "smooth" });
       users.reload();
     } catch (err) {
@@ -427,6 +427,7 @@ function AccessView({ me }: { me: Me }) {
       <form onSubmit={save} className="grid gap-3 rounded-lg border border-border bg-card p-5 sm:grid-cols-2">
         <Field label="Nome" value={form.name} onChange={(v) => setForm({ ...form, name: v })} required />
         <Field label="E-mail de login" value={form.email} onChange={(v) => setForm({ ...form, email: v })} type="email" required />
+        <Field label="Telefone / WhatsApp (opcional: também serve para entrar)" value={form.phone} onChange={(v) => setForm({ ...form, phone: v })} />
         <label className="text-sm">
           Perfil
           <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })} className="mt-1 w-full rounded-control border border-border bg-secondary p-2">
@@ -478,7 +479,7 @@ function AccessView({ me }: { me: Me }) {
             {users.data?.map((u) => (
               <tr key={u._id} className="border-t border-border align-top">
                 <td className="p-3">{u.name}{u.owner && <span className="ml-2 rounded-full bg-amber-400/15 px-2 py-0.5 text-[10px] font-semibold text-amber-300">⭐ Conta principal</span>}{u.email === me.email && !u.owner && <span className="ml-2 text-[10px] text-muted-foreground">(você)</span>}</td>
-                <td className="p-3">{u.email}</td>
+                <td className="p-3">{u.email}{u.phone && <span className="block text-xs text-muted-foreground">📱 {u.phone.length === 11 ? `(${u.phone.slice(0, 2)}) ${u.phone.slice(2, 7)}-${u.phone.slice(7)}` : u.phone}</span>}</td>
                 <td className="p-3">{ROLE_LABEL[u.role] ?? u.role}</td>
                 <td className="p-3">
                   {u.role === "client" ? clientName(u.clientId) : u.jobTitle}
@@ -599,6 +600,7 @@ function EditAccess({ me, user, clients, onClose, onSaved }: { me: Me; user: Use
   const [modules, setModules] = useState<TeamModule[]>(user.modules?.length ? user.modules : TEAM_MODULES.map((m) => m.id));
   const [clientIds, setClientIds] = useState<string[]>(user.clientIds ?? []);
   const [jobTitle, setJobTitle] = useState(user.jobTitle ?? "");
+  const [phone, setPhone] = useState(user.phone ?? "");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const roleLocked = !!user.owner || self;
@@ -607,7 +609,7 @@ function EditAccess({ me, user, clients, onClose, onSaved }: { me: Me; user: Use
     setErr("");
     try {
       await api.updateUser(user._id, {
-        name, jobTitle,
+        name, jobTitle, phone,
         ...(roleLocked ? {} : { role }),
         ...(role === "client" ? { clientId } : {}),
         ...(role === "team" ? { modules, clientIds } : {}),
@@ -628,6 +630,7 @@ function EditAccess({ me, user, clients, onClose, onSaved }: { me: Me; user: Use
             <input value={user.email} disabled className="mt-1 w-full rounded-control border border-border bg-secondary/50 p-2 text-muted-foreground" />
             <span className="mt-1 block text-[11px] text-muted-foreground">Para trocar o e-mail: exclua este acesso e libere de novo com o e-mail novo.</span>
           </label>
+          <Field label="Telefone / WhatsApp (também serve para entrar)" value={phone} onChange={setPhone} />
           <label className="text-sm">
             Perfil
             <select value={role} disabled={roleLocked} onChange={(e) => setRole(e.target.value as Role)} className="mt-1 w-full rounded-control border border-border bg-secondary p-2 disabled:opacity-60">

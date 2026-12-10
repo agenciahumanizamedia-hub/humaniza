@@ -21,6 +21,25 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
   const [verification, setVerification] = useState(false);
   const [pending, setPending] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [phoneError, setPhoneError] = useState("");
+
+  /** Aceita e-mail ou telefone. Telefone (só números, com DDD) vira o e-mail do acesso. */
+  async function loginEmail(): Promise<string | null> {
+    const v = email.trim();
+    if (v.includes("@")) return v;
+    const digits = v.replace(/\D/g, "");
+    if (digits.length < 10) {
+      setPhoneError("Digite o e-mail ou o telefone com DDD.");
+      return null;
+    }
+    const res = await fetch("/api/entrar/telefone", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone: v }) }).catch(() => null);
+    const body = res ? await res.json().catch(() => ({})) : {};
+    if (!res || !res.ok || !(body as any).email) {
+      setPhoneError((body as any).error || "Não foi possível conferir o telefone. Tente com o e-mail.");
+      return null;
+    }
+    return (body as any).email as string;
+  }
 
   // Where a SUCCESS lands: ?returnTo when it is a same-site path, else /account. With onSuccess the
   // form stays put on manual auth; on managed Astro the round trip returns to this very page.
@@ -38,16 +57,19 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
   async function submit(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
+    setPhoneError("");
     try {
       const options = { returnTo: returnTo() };
+      const who = mode === "login" ? await loginEmail() : email;
+      if (!who) return;
       let result =
         mode === "login"
-          ? await login(email, password, options)
+          ? await login(who, password, options)
           : await register(email, password, PROFILE_ON_SIGNUP ? { firstName, lastName } : undefined, options);
       // Sessão antiga presa no navegador ("You are already signed in."): encerra a sessão e entra de novo.
       if (mode === "login" && result.state === "FAILURE" && /already signed in|sessão aberta/i.test(result.error ?? "")) {
         await fetch(`/api/auth/logout?returnToUrl=${encodeURIComponent("/login")}`, { method: "POST", redirect: "manual", credentials: "include" }).catch(() => null);
-        result = await login(email, password, options);
+        result = await login(who, password, options);
       }
       if (result.state === "SUCCESS" && result.redirectUrl) return; // navigating to Wix and back
       if (result.state === "SUCCESS") done();
@@ -109,11 +131,12 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
         </p>
       )}
       <label className="block text-sm">
-        E-mail
+        {mode === "login" ? "E-mail ou telefone" : "E-mail"}
         <input
           required
-          type="email"
-          autoComplete="email"
+          type={mode === "login" ? "text" : "email"}
+          autoComplete={mode === "login" ? "username" : "email"}
+          placeholder={mode === "login" ? "seu@email.com ou (43) 99999-9999" : undefined}
           value={email}
           onChange={(event) => setEmail(event.target.value)}
           className="mt-1 w-full rounded border border-border bg-background p-2"
@@ -140,7 +163,8 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
           </button>
         </span>
       </label>
-      {error && <p className="text-sm text-destructive">{traduzErro(error)}</p>}
+      {phoneError && <p className="text-sm text-destructive">{phoneError}</p>}
+      {error && !phoneError && <p className="text-sm text-destructive">{traduzErro(error)}</p>}
       <div className="flex items-center gap-4">
         <button
           disabled={busy}
@@ -158,7 +182,7 @@ export default function LoginForm({ onSuccess }: LoginFormProps) {
 }
 
 function traduzErro(message: string): string {
-  if (/wrong email or password|invalid.*(email|password|credential)/i.test(message)) return "E-mail ou senha incorretos.";
+  if (/wrong email or password|invalid.*(email|password|credential)/i.test(message)) return "E-mail (ou telefone) ou senha incorretos.";
   if (/wrong password|incorrect password/i.test(message)) return "Senha incorreta.";
   if (/too many|rate limit|try again later/i.test(message)) return "Muitas tentativas seguidas. Espere alguns minutos e tente de novo.";
   if (/blocked|suspended|not approved|pending/i.test(message)) return "Esse acesso está bloqueado ou aguardando liberação. Fale com a Humaniza.";

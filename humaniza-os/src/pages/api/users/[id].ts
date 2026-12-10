@@ -12,10 +12,11 @@
 // conta principal. Ninguém bloqueia ou exclui o próprio acesso.
 import type { APIRoute } from "astro";
 import { requireAccess, HttpError, cleanModules, TEAM_MODULES, isOwnerEmail, type Access } from "../../../server/access";
-import { getOne, patch, removeOne, COLLECTIONS, type Row } from "../../../server/db";
+import { find, getOne, patch, removeOne, COLLECTIONS, type Row } from "../../../server/db";
 import { logActivity } from "../../../server/activity";
 import { handle, json } from "../../../server/http";
 import { readJson, str } from "../../../server/util";
+import { phoneDigits, phoneKey } from "../../../server/phone";
 import { setTeamClients } from "../../../server/team-access";
 
 const LABEL: Record<string, string> = {
@@ -47,6 +48,15 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
     if (name !== user.name) { changes.name = name; notes.push(`nome: ${name}`); }
   }
   if ("jobTitle" in b) changes.jobTitle = str(b.jobTitle, 120);
+  if ("phone" in b) {
+    const phone = phoneDigits(b.phone);
+    if (phone && !phoneKey(phone)) throw new HttpError(400, "Telefone inválido: use DDD + número.");
+    if (phone) {
+      const all = await find(COLLECTIONS.users, {}, { limit: 1000 });
+      if (all.some((u) => u._id !== user._id && u.phone && phoneKey(u.phone) === phoneKey(phone))) throw new HttpError(409, "Este telefone já está em outro acesso.");
+    }
+    if (phone !== (user.phone ?? "")) { changes.phone = phone; notes.push(phone ? "telefone de login atualizado" : "telefone removido"); }
+  }
 
   let role = user.role as string;
   if ("role" in b && b.role !== user.role) {

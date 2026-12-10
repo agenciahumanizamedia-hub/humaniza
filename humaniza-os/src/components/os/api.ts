@@ -29,7 +29,7 @@ export interface Client {
     googleAdsId?: string; googleAdsName?: string; googleLoginCustomerId?: string; gaPropertyId?: string; gaPropertyName?: string;
     tiktokConnected?: boolean; tiktokUsername?: string; tiktokAdvertiserId?: string; tiktokAdvertiserName?: string } | null;
 }
-export interface User { _id: string; name: string; email: string; role: Role; clientId: string | null; jobTitle: string; permission: string; active: boolean; owner?: boolean; passwordSetAt?: string; modules?: TeamModule[]; clientIds?: string[] }
+export interface User { _id: string; name: string; email: string; role: Role; clientId: string | null; jobTitle: string; phone?: string; permission: string; active: boolean; owner?: boolean; passwordSetAt?: string; modules?: TeamModule[]; clientIds?: string[] }
 export interface TeamMember { _id: string; name: string; email: string; role: Role; jobTitle: string; permission: string }
 export interface Activity { _id: string; when: string | null; description: string; actorName: string; actorRole: string; action: string; clientId: string | null }
 export interface ProjectSummary {
@@ -194,7 +194,7 @@ export const api = {
   updateClient: (id: string, data: Partial<Client>) => call<{ ok: true }>(`/api/clients/${id}`, send("PATCH", data)),
   users: () => call<User[]>("/api/users"),
   team: () => call<TeamMember[]>("/api/team"),
-  updateUser: (id: string, data: { name?: string; role?: Role; clientId?: string; modules?: TeamModule[]; clientIds?: string[]; jobTitle?: string; active?: boolean }) =>
+  updateUser: (id: string, data: { name?: string; phone?: string; role?: Role; clientId?: string; modules?: TeamModule[]; clientIds?: string[]; jobTitle?: string; active?: boolean }) =>
     call<{ ok: true }>(`/api/users/${id}`, send("PATCH", data)),
   deleteUser: (id: string) => call<{ ok: true }>(`/api/users/${id}`, send("DELETE")),
   grantAccess: (data: Record<string, unknown>) =>

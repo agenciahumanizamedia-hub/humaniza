@@ -16,6 +16,7 @@ import { logActivity } from "../../server/activity";
 import { handle, json } from "../../server/http";
 import { readJson, str } from "../../server/util";
 import { generatePassword, passwordError, setMemberPassword } from "../../server/password";
+import { phoneDigits, phoneKey } from "../../server/phone";
 
 export const GET: APIRoute = handle(async () => {
   await requireAccess(["admin"]);
@@ -33,6 +34,7 @@ export const GET: APIRoute = handle(async () => {
       role: r.role,
       clientId: r.clientId ?? null,
       jobTitle: r.jobTitle ?? "",
+      phone: r.phone ?? "",
       permission: r.permission ?? "",
       active: r.active !== false,
       owner: isOwnerEmail(r.email),
@@ -59,6 +61,12 @@ export const POST: APIRoute = handle(async (request) => {
   if (!["team", "client", "admin"].includes(f.role ?? "")) throw new HttpError(400, "Perfil inválido.");
   if (f.role === "admin" && !isOwnerEmail(access.email)) throw new HttpError(403, "Só a conta principal da agência cria administradores.");
   if ((await find(COLLECTIONS.users, { email }, { limit: 1 })).length) throw new HttpError(409, "Este e-mail já tem acesso.");
+  const phone = phoneDigits(b.phone);
+  if (phone) {
+    if (!phoneKey(phone)) throw new HttpError(400, "Telefone inválido: use DDD + número.");
+    const all = await find(COLLECTIONS.users, {}, { limit: 1000 });
+    if (all.some((u) => u.phone && phoneKey(u.phone) === phoneKey(phone))) throw new HttpError(409, "Este telefone já está em outro acesso.");
+  }
   let clientName = "";
   if (f.role === "client") {
     const client = f.clientId ? await getOne(COLLECTIONS.clients, f.clientId) : null;
@@ -71,6 +79,7 @@ export const POST: APIRoute = handle(async (request) => {
     role: f.role,
     clientId: f.role === "client" ? f.clientId : "",
     jobTitle: f.jobTitle ?? "",
+    phone,
     permission: f.role === "team" ? f.permission || "Operacional" : f.role === "admin" ? "Gestor" : "",
     modules: f.role === "team" ? cleanModules(b.modules) : [],
     active: true,
