@@ -9,7 +9,7 @@ import { readJson } from "../../../../server/util";
 export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess();
   if (access.role === "client") throw new HttpError(403, "Só a equipe escolhe o que aparece para o cliente.");
-  requireModule(access, "resultados");
+  requireModule(access, "gerenciamento", "trafego");
   const client = await loadClientFor(access, params.id!);
   const b = await readJson(request);
   if (!Array.isArray(b.hidden)) throw new HttpError(400, "Lista inválida.");

@@ -5,7 +5,7 @@
 // PATCH /api/clients/:id/resultados — equipe salva análise, sugestões aprovadas, números manuais e
 //       se o período fica visível ao cliente.
 import type { APIRoute } from "astro";
-import { requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
+import { channelGroups, requireAccess, loadClientFor, HttpError, requireModule } from "../../../../server/access";
 import { COLLECTIONS, find, findAll, create, replace, type Row } from "../../../../server/db";
 import { readMetrics } from "../../../../server/metrics-store";
 import { logActivity } from "../../../../server/activity";
@@ -28,7 +28,7 @@ const TYPE_MAP: Record<string, string[]> = { roteiro: ["Reels", "Vídeo"], carro
 
 export const GET: APIRoute = handle(async (_req, { params, url }) => {
   const access = await requireAccess();
-  requireModule(access, "resultados");
+  requireModule(access, "gerenciamento", "trafego");
   const client = await loadClientFor(access, params.id!);
   const isClient = access.role === "client";
 
@@ -57,8 +57,10 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
   ]);
   const bySrc = (s: string) => metrics.filter((m) => m.source === s);
   const igRows = { day: bySrc("ig_day"), profile: bySrc("ig_profile"), media: bySrc("ig_media") };
-  const hasIg = !!integ.igUserId && (igRows.day.length > 0 || igRows.media.length > 0);
-  const hasAds = !!integ.adAccountId && bySrc("ads_day").length > 0;
+  // Equipe só recebe os canais liberados (gerenciamento e/ou tráfego pago).
+  const groups = channelGroups(access);
+  const hasIg = groups.social && !!integ.igUserId && (igRows.day.length > 0 || igRows.media.length > 0);
+  const hasAds = groups.paid && !!integ.adAccountId && bySrc("ads_day").length > 0;
   const ig = hasIg ? aggregateIg(igRows.day, igRows.profile, igRows.media, de, ate) : null;
   const prevIg = hasIg ? aggregateIg(igRows.day, igRows.profile, igRows.media, pde, pate) : null;
   const ads = hasAds ? aggregateAds(bySrc("ads_day"), de, ate) : null;
@@ -89,7 +91,10 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
     .slice(0, 8)
     .map((p) => ({ _id: p._id, date: p.date, endDate: p.endDate ?? "", title: p.title, kind: p.kind, status: p.status, visibleToClient: !!p.visibleToClient }));
 
-  const external = aggregateExternal(metrics, de, ate);
+  const PAID_KEYS = ["googleAds", "tiktokAds", "ads", "metaAds"];
+  const keep = (k: string) => (k === "metaConnected" ? true : PAID_KEYS.includes(k) ? groups.paid : groups.social);
+  const only = (o: Record<string, any>) => Object.fromEntries(Object.entries(o ?? {}).filter(([k]) => keep(k)));
+  const external = only(aggregateExternal(metrics, de, ate));
   const sd = (sync.row?.data ?? {}) as Record<string, any>;
   const extConn = (k: string, linked: boolean, label: string) => ({ linked, label, ...(isClient ? { state: sd[k]?.state ?? "aguardando", lastSuccess: sd[k]?.lastSuccess ?? "" } : { state: "aguardando", lastSuccess: "", message: "", ...(sd[k] ?? {}) }) });
   const auto = isClient ? [] : suggest(ig, prevIg, ads, { planned: delivery.total, posted: delivery.postedInternal });
@@ -98,7 +103,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
     de, ate, previous: { de: pde, ate: pate },
     published: !!report?.published,
     sources: SRC,
-    connections: {
+    connections: only({
       metaConnected: isClient ? undefined : !!meta?.data?.token,
       instagram: { linked: !!integ.igUserId, label: integ.igUsername ?? "", ...(isClient ? { state: sync.ig.state, lastSuccess: sync.ig.lastSuccess } : sync.ig) },
       ads: { linked: !!integ.adAccountId, label: integ.adAccountName ?? "", ...(isClient ? { state: sync.ads.state, lastSuccess: sync.ads.lastSuccess } : sync.ads) },
@@ -106,7 +111,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
       site: extConn("ga", !!integ.gaPropertyId, integ.gaPropertyName ?? ""),
       tiktok: extConn("tt", !!integ.tiktokConnected, integ.tiktokUsername ?? ""),
       tiktokAds: extConn("ttads", !!integ.tiktokAdvertiserId, integ.tiktokAdvertiserName ?? ""),
-    },
+    }),
     external,
     instagram: stripPosts(ig),
     previousInstagram: prevIg ? { totals: prevIg.totals, followers: prevIg.followers, coverage: prevIg.coverage, series: prevIg.series } : null,
@@ -119,7 +124,7 @@ export const GET: APIRoute = handle(async (_req, { params, url }) => {
       analysis: report?.analysis ?? "",
       suggestions: (report?.suggestions ?? []).filter((s: any) => !isClient || s.approved),
       nextSteps: report?.nextSteps ?? [],
-      manual: report?.manual ?? {},
+      manual: only(report?.manual ?? {}),
       publishedAt: report?.publishedAt ?? "",
       updatedBy: isClient ? undefined : report?.updatedBy ?? "",
     },
@@ -131,7 +136,7 @@ const NUM_FIELDS = ["followers", "posts", "reach", "views", "interactions", "spe
 
 export const PATCH: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);
-  requireModule(access, "resultados");
+  requireModule(access, "gerenciamento", "trafego");
   const client = await loadClientFor(access, params.id!);
   const b = await readJson(request);
   const de = str(b.de, 10), ate = str(b.ate, 10);
@@ -148,7 +153,13 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
   if (Array.isArray(b.nextSteps)) row.nextSteps = b.nextSteps.slice(0, 30).map((s: any) => ({ text: str(s?.text, 400), done: !!s?.done })).filter((s: any) => s.text);
   if (b.manual && typeof b.manual === "object") {
     const manual: Record<string, Record<string, number | string>> = {};
+    const g = channelGroups(access);
     for (const p of PLATFORMS) {
+      // Canal que a pessoa não vê: mantém o que já estava gravado.
+      if (!(["googleAds", "tiktokAds"].includes(p) ? g.paid : g.social)) {
+        if (row.manual?.[p]) manual[p] = row.manual[p];
+        continue;
+      }
       const src = b.manual[p];
       if (!src || typeof src !== "object") continue;
       const out: Record<string, number | string> = {};

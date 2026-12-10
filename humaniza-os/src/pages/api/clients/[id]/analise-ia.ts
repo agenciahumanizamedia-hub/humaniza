@@ -17,7 +17,7 @@ const TYPE_PT: Record<string, string> = { roteiro: "Reels", carrossel: "Carrosse
 
 export const POST: APIRoute = handle(async (request, { params }) => {
   const access = await requireAccess(["admin", "team"]);
-  requireModule(access, "resultados");
+  requireModule(access, "gerenciamento", "trafego");
   const client = await loadClientFor(access, params.id!);
   const b = await readJson(request);
   const de = str(b.de, 10), ate = str(b.ate, 10);

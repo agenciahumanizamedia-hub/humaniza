@@ -97,6 +97,8 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: (id: stri
   );
 }
 
+const PAID_SERVICES = ["metaAds", "googleAds", "tiktokAds"];
+
 type Tab = "visao" | "gerenciamento" | "tiktok" | "site" | "trafego" | "datas" | "proximos" | "projetos" | "calendario" | "identidade" | "dados";
 
 export function ClientPage({ me, id, go }: { me: Me; id: string; go: (p: string) => void }) {
@@ -106,12 +108,19 @@ export function ClientPage({ me, id, go }: { me: Me; id: string; go: (p: string)
   return <ClientPageBody me={me} c={c} go={go} reload={reload} />;
 }
 
-function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: string) => void; reload: () => void }) {
+function ClientPageBody({ me, c: full, go, reload }: { me: Me; c: Client; go: (p: string) => void; reload: () => void }) {
+  // Equipe vê só os canais das áreas liberadas: gerenciamento (redes, site, Google) e/ou tráfego pago.
+  const c = useMemo<Client>(() => {
+    if (me.role !== "team") return full;
+    const social = can(me, "gerenciamento"), paid = can(me, "trafego");
+    const list = [...clientServices(full)].filter((s) => (PAID_SERVICES.includes(s) ? paid : social));
+    return { ...full, services: list.length ? list : ["nenhum"] };
+  }, [full, me]);
   const [tab, setTab] = useState<Tab>("visao");
   const [toast, say] = useToast();
   const [connect, setConnect] = useState(false);
   const [connectExt, setConnectExt] = useState(false);
-  const perf = usePerformance(c, me, me.role !== "team" || can(me, "resultados"));
+  const perf = usePerformance(c, me, me.role !== "team" || can(me, "gerenciamento") || can(me, "trafego"));
   useEffect(() => {
     const qs = new URLSearchParams(window.location.search);
     const ext = qs.get("google") ? ["Google", qs.get("google")] : qs.get("tiktok") ? ["TikTok", qs.get("tiktok")] : null;
@@ -132,7 +141,8 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
   // Equipe: só as abas das áreas liberadas em Acessos (o servidor também confere).
   const team = me.role === "team";
   const sees = {
-    resultados: !team || can(me, "resultados"),
+    social: !team || can(me, "gerenciamento"),
+    paid: !team || can(me, "trafego"),
     calendario: !team || can(me, "calendario"),
     projetos: !team || can(me, "projetos"),
     pauta: !team || can(me, "pauta"),
@@ -140,12 +150,10 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
   const svc = clientServices(c);
   const tabs: [Tab, string][] = ([
     ["visao", "Visão geral"],
-    ...(sees.resultados ? ([
-      ...(svc.has("instagram") || svc.has("youtube") ? [["gerenciamento", "Gerenciamento"]] : []),
-      ...(svc.has("tiktok") ? [["tiktok", "TikTok"]] : []),
-      ...(svc.has("metaAds") || svc.has("googleAds") || svc.has("tiktokAds") ? [["trafego", "Tráfego pago"]] : []),
-      ...(svc.has("site") || svc.has("google") ? [["site", "Site e Google"]] : []),
-    ] as [Tab, string][]) : []),
+    ...(sees.social && (svc.has("instagram") || svc.has("youtube")) ? [["gerenciamento", "Gerenciamento"]] : []),
+    ...(sees.social && svc.has("tiktok") ? [["tiktok", "TikTok"]] : []),
+    ...(sees.paid && (svc.has("metaAds") || svc.has("googleAds") || svc.has("tiktokAds")) ? [["trafego", "Tráfego pago"]] : []),
+    ...(sees.social && (svc.has("site") || svc.has("google")) ? [["site", "Site e Google"]] : []),
     ...(sees.calendario ? [["datas", "Datas e campanhas"]] : []),
     ...(staff && sees.pauta ? [["proximos", "✨ Próximos conteúdos"]] : []),
     ...(sees.projetos ? [["projetos", "Projetos e roteiros"]] : []),
@@ -196,14 +204,14 @@ function ClientPageBody({ me, c, go, reload }: { me: Me; c: Client; go: (p: stri
       <VisibilityProvider key={c._id} me={me} client={c}>
       {tab === "visao" && (
         <div className="grid gap-8">
-          {sees.resultados && <PerformanceOverview me={me} client={c} ctx={perf} goTab={(t) => setTab(t as Tab)} />}
+          {(sees.social || sees.paid) && <PerformanceOverview me={me} client={c} ctx={perf} goTab={(t) => setTab(t as Tab)} />}
           <Overview me={me} client={c} go={go} />
         </div>
       )}
-      {tab === "gerenciamento" && sees.resultados && <ManagementTab me={me} client={c} ctx={perf} />}
-      {tab === "trafego" && sees.resultados && <PaidTab me={me} client={c} ctx={perf} />}
-      {tab === "tiktok" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["tiktok"]} />}
-      {tab === "site" && sees.resultados && <ManualTab me={me} client={c} ctx={perf} channels={["site", "google"].filter((k) => svc.has(k))} />}
+      {tab === "gerenciamento" && sees.social && <ManagementTab me={me} client={c} ctx={perf} />}
+      {tab === "trafego" && sees.paid && <PaidTab me={me} client={c} ctx={perf} />}
+      {tab === "tiktok" && sees.social && <ManualTab me={me} client={c} ctx={perf} channels={["tiktok"]} />}
+      {tab === "site" && sees.social && <ManualTab me={me} client={c} ctx={perf} channels={["site", "google"].filter((k) => svc.has(k))} />}
       </VisibilityProvider>
       {connectExt && me.role === "admin" && <ExternalConnections client={c} onClose={() => setConnectExt(false)} onDone={() => { setConnectExt(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {connect && me.role === "admin" && <MetaConnections client={c} onClose={() => setConnect(false)} onDone={() => { setConnect(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}

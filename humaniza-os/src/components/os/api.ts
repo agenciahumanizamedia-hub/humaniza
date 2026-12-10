@@ -2,12 +2,13 @@
 // direto: tudo passa pelo servidor, que confere o perfil de quem chamou.
 export type Role = "admin" | "team" | "client";
 
-export type TeamModule = "projetos" | "calendario" | "demandas" | "resultados" | "pauta" | "identidade" | "lixeira";
+export type TeamModule = "projetos" | "calendario" | "demandas" | "gerenciamento" | "trafego" | "pauta" | "identidade" | "lixeira";
 export const TEAM_MODULES: { id: TeamModule; label: string; hint: string }[] = [
   { id: "projetos", label: "Projetos e roteiros", hint: "Ver e editar projetos/mês, roteiros, carrosséis e estáticos" },
   { id: "calendario", label: "Calendário e datas", hint: "Calendário de conteúdo, captações e datas/campanhas" },
   { id: "demandas", label: "Demandas", hint: "Quadro de tarefas da equipe" },
-  { id: "resultados", label: "Resultados e tráfego pago", hint: "Números do Instagram e dos anúncios, análise do período" },
+  { id: "gerenciamento", label: "Gerenciamento de redes (social media)", hint: "Números do Instagram, TikTok, YouTube, site e Google; análise do período" },
+  { id: "trafego", label: "Tráfego pago", hint: "Anúncios do Meta, Google e TikTok: investimento, campanhas e contatos" },
   { id: "pauta", label: "Próximos conteúdos (IA)", hint: "Tendências e ideias de pauta com o Claude" },
   { id: "identidade", label: "Editar identidade visual", hint: "Alterar cores, fontes, logo e capa do cliente" },
   { id: "lixeira", label: "Lixeira", hint: "Ver e restaurar itens apagados" },

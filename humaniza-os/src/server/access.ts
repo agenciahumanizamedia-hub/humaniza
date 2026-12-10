@@ -17,12 +17,14 @@ export type Role = "admin" | "team" | "client";
  * A área de administração (Orçamentos, Acessos, Equipe, conexões do Meta e da IA) nunca é da equipe.
  * Quem foi cadastrado antes desta opção existir (sem `modules`) continua com todas as áreas.
  */
-export const TEAM_MODULES = ["projetos", "calendario", "demandas", "resultados", "pauta", "identidade", "lixeira"] as const;
+export const TEAM_MODULES = ["projetos", "calendario", "demandas", "gerenciamento", "trafego", "pauta", "identidade", "lixeira"] as const;
 export type TeamModule = (typeof TEAM_MODULES)[number];
 
 export function cleanModules(v: unknown): TeamModule[] {
   if (!Array.isArray(v)) return [...TEAM_MODULES];
-  return TEAM_MODULES.filter((m) => v.includes(m));
+  // "resultados" antigo = gerenciamento + tráfego pago (quem já tinha continua vendo os dois).
+  const list = v.includes("resultados") ? [...v, "gerenciamento", "trafego"] : v;
+  return TEAM_MODULES.filter((m) => list.includes(m));
 }
 
 export interface Access {
@@ -142,3 +144,11 @@ export async function loadClientFor(access: Access, clientId: string): Promise<R
   if (!canSeeClient(access, client)) throw new HttpError(404, "Cliente não encontrado.");
   return client as Row;
 }
+
+/** Grupos de canais que a pessoa vê. Admin e cliente: todos. Equipe: conforme liberado em Acessos. */
+export function channelGroups(access: Access): { social: boolean; paid: boolean } {
+  if (access.role !== "team") return { social: true, paid: true };
+  return { social: access.modules.includes("gerenciamento"), paid: access.modules.includes("trafego") };
+}
+export const PAID_CHANNELS = ["metaAds", "googleAds", "tiktokAds"];
+export const SOCIAL_CHANNELS = ["instagram", "youtube", "tiktok", "site", "google"];
