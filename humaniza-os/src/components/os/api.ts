@@ -144,6 +144,9 @@ let leaving = false;
 /** Sessão expirou: guarda a tela atual e abre o login; depois do login volta para ela. */
 export function goToLogin() {
   if (leaving || typeof window === "undefined") return;
+  // Só dentro do painel. Fora dele (tela de login, site) o cabeçalho também consulta a sessão:
+  // redirecionar ali criava um ciclo login → login (a tela piscando).
+  if (!window.location.pathname.startsWith("/painel")) return;
   leaving = true;
   const here = window.location.pathname + window.location.hash;
   try { localStorage.setItem(RETURN_KEY, JSON.stringify({ path: here, at: Date.now() })); } catch { /* sem storage: vale o returnTo */ }
