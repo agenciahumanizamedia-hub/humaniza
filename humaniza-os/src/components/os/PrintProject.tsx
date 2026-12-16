@@ -15,7 +15,8 @@ const FORMAT_LONG: Record<string, string> = { roteiro: "Reels / Roteiro", carros
 function fieldsFor(type: string): [string, string][] {
   if (type === "carrossel") return [["objetivo", "Objetivo"], ["slides", "Slides"], ["legenda", "Legenda"], ["cta", "Chamada (CTA)"]];
   if (type === "estatico") return [["mensagem", "Mensagem principal"], ["legenda", "Legenda"], ["cta", "Chamada (CTA)"]];
-  return [["objetivo", "Objetivo"], ["gancho", "Gancho"], ["desenvolvimento", "Desenvolvimento / cenas"], ["legenda", "Legenda"], ["cta", "Chamada (CTA)"]];
+  // Na impressão o gancho abre o roteiro: é o que se lê (e grava) primeiro, antes do briefing do objetivo.
+  return [["gancho", "Gancho"], ["objetivo", "Objetivo"], ["desenvolvimento", "Desenvolvimento / cenas"], ["legenda", "Legenda"], ["cta", "Chamada (CTA)"]];
 }
 const hasText = (html?: string) => !!(html ?? "").replace(/<[^>]+>/g, "").replace(/&nbsp;/g, " ").trim();
 const weekday = (d: string) => { const t = new Date(`${d.slice(0, 10)}T12:00:00`); return isNaN(+t) ? "" : WEEKDAY[t.getDay()]; };
