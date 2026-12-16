@@ -54,6 +54,12 @@ export interface Project {
   approvalStatus: string; history: string[]; strategic: Record<string, string> | null; calendar: { content: string; note: string } | null;
   productionNote: string; approvalNotes: string;
   stageProofs?: Record<string, Proof>;
+  mediaPlan?: MediaPlan | null;
+}
+export interface MediaCampaign { id: string; name: string; platform: string; goal: string; audience: string; budget: number; de: string; ate: string; creatives: string }
+export interface MediaPlan {
+  sendToClient: boolean; objective: string; strategy: string; budget: number; de: string; ate: string;
+  goals: { label: string; value: string }[]; campaigns: MediaCampaign[]; note: string;
 }
 export interface ProjectDetail { project: Project; client: Pick<Client, "_id" | "name" | "logoUrl" | "coverUrl" | "brand" | "instagram">; contents: Content[] }
 export interface CalEvent {

@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import type { Client, Content, Me, Project } from "./api";
 import { Button, Modal, RichView, TYPE_SHORT, brDate } from "./ui";
+import { MediaPlanPrint, planHasContent } from "./MediaPlan";
 
 /**
  * Versão de impressão do projeto: folha branca, organizada para mandar ao cliente.
  * Fica escondida na tela e só aparece no PDF (veja .print-doc em global.css).
  */
-export type PrintSel = { capa: boolean; planejamento: boolean; roteiros: boolean; calendario: boolean; aprovacao: boolean; umPorPagina: boolean };
+export type PrintSel = { capa: boolean; planejamento: boolean; midia: boolean; roteiros: boolean; calendario: boolean; aprovacao: boolean; umPorPagina: boolean };
 
 const BLOCKS: [string, string][] = [["macro", "Visão macro"], ["editorial", "Linha editorial"], ["themes", "Temas do mês"], ["creative", "Direção criativa"]];
 const WEEKDAY = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
@@ -28,12 +29,14 @@ export function available(me: Me, p: Project) {
   const roteiros = staff || !!(p.productionStatus && p.productionStatus !== "Bloqueado");
   const calendario = !!p.calendar;
   const aprovacao = staff ? !!p.approvalNotes?.trim() : !!(p.approvalStatus && p.approvalStatus !== "Bloqueado" && p.approvalNotes?.trim());
-  return { planejamento, roteiros, calendario, aprovacao };
+  const midia = planHasContent(p.mediaPlan);
+  return { planejamento, midia, roteiros, calendario, aprovacao };
 }
 
 export function defaultSel(me: Me, p: Project): PrintSel {
   const a = available(me, p);
-  return { capa: true, planejamento: a.planejamento, roteiros: a.roteiros, calendario: a.calendario, aprovacao: a.aprovacao, umPorPagina: false };
+  // Plano de mídia só vem marcado se já foi enviado ao cliente.
+  return { capa: true, planejamento: a.planejamento, midia: a.midia && !!p.mediaPlan?.sendToClient, roteiros: a.roteiros, calendario: a.calendario, aprovacao: a.aprovacao, umPorPagina: false };
 }
 
 /** Botão "Imprimir / PDF": escolhe o que entra e abre a impressão do navegador. */
@@ -43,6 +46,7 @@ export function PrintButton({ me, p, client, sel, setSel }: { me: Me; p: Project
   const opts: [keyof PrintSel, string, boolean][] = [
     ["capa", "Capa com resumo do mês", true],
     ["planejamento", "01 Planejamento estratégico (visão macro, linha editorial, temas, direção criativa)", a.planejamento],
+    ["midia", `Plano de mídia (tráfego pago)${a.midia && !p.mediaPlan?.sendToClient ? " · 🔒 ainda não foi enviado ao cliente" : ""}`, a.midia],
     ["roteiros", "02 Roteiros e conteúdos", a.roteiros],
     ["calendario", "03 Calendário editorial", a.calendario],
     ["aprovacao", "04 Observações da aprovação", a.aprovacao],
@@ -90,12 +94,13 @@ export function PrintButton({ me, p, client, sel, setSel }: { me: Me; p: Project
 
 export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; p: Project; client: Client; contents: Content[]; color: string; sel: PrintSel }) {
   const a = available(me, p);
-  const show = { planejamento: sel.planejamento && a.planejamento, roteiros: sel.roteiros && a.roteiros, calendario: sel.calendario && a.calendario, aprovacao: sel.aprovacao && a.aprovacao };
+  const show = { planejamento: sel.planejamento && a.planejamento, midia: !!sel.midia && a.midia, roteiros: sel.roteiros && a.roteiros, calendario: sel.calendario && a.calendario, aprovacao: sel.aprovacao && a.aprovacao };
   const ordered = [...contents].sort((x, y) => (x.postDate || "9999").localeCompare(y.postDate || "9999") || (x.order ?? 0) - (y.order ?? 0));
   const dated = ordered.filter((c) => c.postDate);
   const count = (t: string) => contents.filter((c) => c.type === t).length;
   const sections: string[] = [];
   if (show.planejamento) sections.push("Planejamento estratégico");
+  if (show.midia) sections.push("Plano de mídia");
   if (show.roteiros) sections.push("Roteiros e conteúdos");
   if (show.calendario) sections.push("Calendário editorial");
   if (show.aprovacao) sections.push("Observações da aprovação");
@@ -143,6 +148,13 @@ export function PrintProject({ me, p, client, contents, color, sel }: { me: Me; 
               <RichView html={p.strategic?.[k] ?? ""} />
             </div>
           ))}
+        </section>
+      )}
+
+      {show.midia && p.mediaPlan && (
+        <section className="pd-section">
+          <SectionHead n={num(++s)} title="Plano de mídia" client={client.name} period={p.period} />
+          <MediaPlanPrint plan={p.mediaPlan} />
         </section>
       )}
 

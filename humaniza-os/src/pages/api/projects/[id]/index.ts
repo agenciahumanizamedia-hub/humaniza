@@ -2,12 +2,12 @@
 // PATCH  /api/projects/:id — equipe/admin editam planejamento, calendário, observações e etapas.
 // DELETE /api/projects/:id — manda o projeto para a lixeira (admin).
 import type { APIRoute } from "astro";
-import { requireAccess, HttpError, requireModule } from "../../../../server/access";
+import { requireAccess, HttpError, requireModule, channelGroups } from "../../../../server/access";
 import { COLLECTIONS, findAll, patch } from "../../../../server/db";
 import { logActivity } from "../../../../server/activity";
 import { handle, json } from "../../../../server/http";
 import { readJson, str, cleanHtml, historyLine, STAGES, STAGE_LABEL, STAGE_STATUS } from "../../../../server/util";
-import { loadProjectFor, projectView, contentView, contentVisibleToClient } from "../../../../server/projects";
+import { loadProjectFor, projectView, contentView, contentVisibleToClient, cleanMediaPlan } from "../../../../server/projects";
 
 export const GET: APIRoute = handle(async (_req, { params }) => {
   const access = await requireAccess();
@@ -36,6 +36,12 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
       ["macro", "editorial", "themes", "creative", "note"].map((k) => [k, k === "note" ? str(b.strategic[k], 4000) : cleanHtml(b.strategic[k])]),
     );
     notes.push("planejamento");
+  }
+  if (b.mediaPlan && typeof b.mediaPlan === "object") {
+    if (!channelGroups(access).paid) throw new HttpError(403, "O plano de mídia é da área Tráfego pago, que não está liberada para você.");
+    const before = !!project.mediaPlan?.sendToClient;
+    changes.mediaPlan = cleanMediaPlan(b.mediaPlan);
+    notes.push(changes.mediaPlan.sendToClient && !before ? "plano de mídia (enviado ao cliente)" : !changes.mediaPlan.sendToClient && before ? "plano de mídia (retirado do cliente)" : "plano de mídia");
   }
   if (b.calendar && typeof b.calendar === "object") {
     changes.calendar = { content: cleanHtml(b.calendar.content), note: str(b.calendar.note, 4000) };

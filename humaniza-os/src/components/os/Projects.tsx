@@ -3,6 +3,7 @@
 // Equipe/admin editam; o cliente vê o que foi liberado e aprova, pede ajuste ou sugere outra ordem.
 import { useMemo, useState, type ReactNode } from "react";
 import { api, OCCURRENCES, PROOF_CHANNELS, type Attention, type Content, type Me, type Project, type ProjectDetail, type Proof } from "./api";
+import { MediaPlanSection } from "./MediaPlan";
 import {
   Area, Button, Card, ErrorText, Field, Logo, Modal, Pill, RichEditor, RichView, Select, Skeleton, TYPE_LABEL, TYPE_SHORT, brDate, celebrate, compressImage, drivePreview, useLoad, useToast,
 } from "./ui";
@@ -239,6 +240,7 @@ function Strategic({ me, p, onChange }: { me: Me; p: Project; onChange: (m?: str
             ))}
           </div>
           {staff && <div className="no-print mt-3 flex justify-end"><Button disabled={busy} onClick={async () => { setBusy(true); try { await api.updateProject(p._id, { strategic: s }); onChange("Planejamento salvo."); } finally { setBusy(false); } }}>{busy ? "Salvando…" : "Salvar planejamento"}</Button></div>}
+          <MediaPlanSection me={me} p={p} onChange={onChange} />
         </>
       )}
       <StageControls me={me} p={p} stage="strategic" onChange={onChange} />
