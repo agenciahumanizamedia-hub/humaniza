@@ -744,15 +744,21 @@ export function MetaConnections({ client, onClose, onDone }: { client: Client; o
             </div>
           )}
           {syncMsg && <p className="mt-2 text-sm text-emerald-300">{syncMsg}</p>}
+          {(status?.assets?.pagesWithoutIg ?? []).length > 0 && (
+            <div className="mt-3 rounded-control border border-amber-400/30 bg-amber-400/5 p-3 text-xs">
+              <b className="text-amber-300">Páginas sem Instagram ligado</b> (o painel já vê a página, mas o Instagram dela não aparece até ser ligado — veja o passo 3 abaixo):{" "}
+              {(status?.assets?.pagesWithoutIg ?? []).map((p) => p.pageName).join(", ")}
+            </div>
+          )}
           <details className="mt-3 rounded-control bg-secondary/60 p-3 text-sm">
-            <summary className="cursor-pointer font-semibold">A conta do cliente não aparece na lista? Como conectar</summary>
+            <summary className="cursor-pointer font-semibold">A conta do cliente não aparece na lista? Passo a passo para conectar</summary>
             <ol className="mt-2 grid list-decimal gap-1.5 pl-5 text-muted-foreground">
-              <li><b className="text-foreground">Compartilhe com a Agência Humaniza</b> (não transfere nada; o cliente continua dono): no Meta Business Suite do portfólio do cliente, em Configurações → Páginas / Contas de anúncios → <i>Atribuir parceiro</i> → ID da empresa <b className="text-foreground">365476423313598</b>. Página com acesso <i>Insights</i>; conta de anúncios com <i>Ver desempenho</i>.</li>
-              <li><b className="text-foreground">Dê acesso ao painel</b>: no portfólio Agência Humaniza, Configurações → Usuários do sistema → <i>painel humaniza</i> → ⋯ → Atribuir ativos → marque a Página (Insights) e a conta de anúncios (Ver desempenho).</li>
-              <li><b className="text-foreground">O Instagram precisa estar vinculado à Página</b> do Facebook (no app do Instagram: Editar perfil → Página). Ele aparece aqui pela Página.</li>
+              <li><b className="text-foreground">O cliente compartilha com a agência</b> (ele continua dono de tudo): no portfólio dele, Configurações → Parceiros → <i>Adicionar → Dar a um parceiro acesso aos seus ativos</i> → ID da Agência Humaniza <b className="text-foreground">365476423313598</b>. Página e Instagram com <i>Conteúdo, Mensagens e Insights</i>; conta de anúncios (se fizermos tráfego) com <i>Ver desempenho</i>.</li>
+              <li><b className="text-foreground">Dê ao painel acesso ao que chegou</b>: no portfólio <b className="text-foreground">Agência Humaniza</b>, Configurações → <i>Contas → Páginas</i> → clique na página do cliente → <i>Atribuir pessoas</i> → marque <b className="text-foreground">painel humaniza (Usuário do sistema)</b> → ligue só <i>Insights</i> → Atribuir. Para anúncios: <i>Contas → Contas de anúncios</i> → conta do cliente → <i>Atribuir pessoas</i> → painel humaniza → só <i>Ver desempenho</i>.</li>
+              <li><b className="text-foreground">O Instagram precisa estar ligado à Página do Facebook</b>. Para conferir: abra a página no Meta Business Suite; se aparecer o link <i>“Conectar o Instagram”</i> no topo, ainda não está ligado. Quem tem o login do Instagram clica ali e entra (ou, no app do Instagram: Editar perfil → Página).</li>
               <li>Feche e abra esta janela: a conta aparece nas listas acima. Escolha e clique em <i>Salvar e sincronizar agora</i>.</li>
             </ol>
-            <p className="mt-2 text-xs text-muted-foreground">Nunca use “Reivindicar” nem “Desativar conta comercial”: isso move a conta e pode derrubar campanhas ativas.</p>
+            <p className="mt-2 text-xs text-muted-foreground">Não precisa de conta de anúncios para puxar o Instagram. Nunca use “Reivindicar” nem “Desativar conta comercial”: isso move a conta e pode derrubar campanhas ativas.</p>
           </details>
         </section>
         <ErrorText>{err}</ErrorText>

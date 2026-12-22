@@ -200,6 +200,7 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
   const demands = useLoad(() => (seesDemands ? api.demands() : Promise.resolve([])), []);
   const [allAtt, setAllAtt] = useState(false);
   const attention = useLoad(() => (seesProjects ? api.attentionList(allAtt) : Promise.resolve([])), [allAtt]);
+  const courseInbox = useLoad(() => api.coursesInbox().catch(() => []), []);
   // Pendências só de clientes ativos: finalizados/pausados não entram na contagem.
   const inactive = new Set((clients.data ?? []).filter((c) => (c.status || "Ativo") !== "Ativo").map((c) => c._id));
   const activeProjects = (projects.data ?? []).filter((p) => !inactive.has(p.clientId));
@@ -221,6 +222,20 @@ function Home({ me, go }: { me: Me; go: (p: string) => void }) {
         {seesProjects && <Stat label="Com ajuste pedido" value={adjusts.length} tone="warn" onClick={() => go("projetos")} />}
         {seesDemands && <Stat label={me.role === "admin" ? "Demandas abertas" : "Minhas demandas"} value={myDemands.length} onClick={() => go("demandas")} />}
       </div>
+      {(courseInbox.data ?? []).length > 0 && <Card className="border-amber-400/50">
+        <h2 className="text-lg font-bold">📚 Turmas de cursos para ver</h2>
+        <p className="text-sm text-muted-foreground">Turmas novas que o cliente cadastrou, ou com resposta dele. Abra para comentar e mudar o andamento.</p>
+        <ul className="mt-3 grid gap-2">
+          {(courseInbox.data ?? []).slice(0, 10).map((k) => (
+            <li key={`${k.clientId}-${k.id}`}>
+              <button onClick={() => { try { sessionStorage.setItem("hz_client_tab", "cursos"); } catch { /* sem storage */ } go(`cliente/${k.clientId}`); }} className="w-full rounded-control border border-amber-400/30 p-3 text-left text-sm hover:bg-secondary">
+                <b>{k.clientName}</b> · {k.name}{k.turma ? ` · ${k.turma}` : ""}
+                <span className="block text-muted-foreground">{k.why === "nova" ? "🆕 Turma nova" : "💬 O cliente respondeu"} · {k.city}/{k.state}{k.startDate ? ` · ${k.startDate.split("-").reverse().join("/")}` : k.month ? ` · ${k.month.slice(5, 7)}/${k.month.slice(0, 4)}` : ""}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>}
       {seesProjects && ((attention.data ?? []).length > 0 || allAtt) && <Card className="border-primary/50">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-lg font-bold">🔔 {allAtt ? "Pedidos de atenção da equipe" : "Pediram sua atenção"}</h2>

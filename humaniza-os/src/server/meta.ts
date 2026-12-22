@@ -114,6 +114,8 @@ export async function discoverAssets() {
     instagram: (pages.data ?? [])
       .filter((p: any) => p.instagram_business_account)
       .map((p: any) => ({ igUserId: p.instagram_business_account.id, username: p.instagram_business_account.username, pageId: p.id, pageName: p.name })),
+    // Páginas que o painel enxerga mas sem Instagram vinculado: o Instagram dela não aparece na lista.
+    pagesWithoutIg: (pages.data ?? []).filter((p: any) => !p.instagram_business_account).map((p: any) => ({ pageId: p.id, pageName: p.name })),
     adAccounts: (ads.data ?? []).map((a: any) => ({ id: a.id, name: a.name, currency: a.currency, active: a.account_status === 1 })),
     errors: [pages.error, ads.error].filter(Boolean),
   };

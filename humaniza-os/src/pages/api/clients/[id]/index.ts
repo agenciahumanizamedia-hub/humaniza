@@ -54,7 +54,7 @@ export const PATCH: APIRoute = handle(async (request, { params }) => {
     }
     if ("driveUrl" in b) changes.driveUrl = url(b.driveUrl);
     if ("services" in b && Array.isArray(b.services)) {
-      const ok = ["instagram", "tiktok", "youtube", "metaAds", "googleAds", "tiktokAds", "site", "google"];
+      const ok = ["instagram", "tiktok", "youtube", "metaAds", "googleAds", "tiktokAds", "site", "google", "cursos"];
       changes.services = [...new Set(b.services.map((x: any) => String(x)))].filter((x) => ok.includes(x as string));
     }
     if ("teamEmails" in b && Array.isArray(b.teamEmails))

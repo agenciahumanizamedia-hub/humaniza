@@ -56,6 +56,13 @@ export interface Project {
   stageProofs?: Record<string, Proof>;
   mediaPlan?: MediaPlan | null;
 }
+export interface Course {
+  id: string; name: string; turma: string; venue: string; city: string; state: string; dateMode: "data" | "mes";
+  startDate: string; endDate: string; month: string; days: string; time: string; specialCondition: string; mustInclude: string; signupUrl: string;
+  status: string; createdBy: string; createdRole: string; createdAt: string; clientReplyAt?: string; teamSeenAt?: string;
+  comments: { id: string; by: string; role: string; at: string; text: string }[];
+}
+export interface CourseInbox { clientId: string; clientName: string; id: string; name: string; turma: string; city: string; state: string; startDate: string; month: string; why: "nova" | "resposta"; at: string }
 export interface MediaCampaign { id: string; name: string; platform: string; goal: string; audience: string; budget: number; de: string; ate: string; creatives: string }
 export interface MediaPlan {
   sendToClient: boolean; objective: string; strategy: string; budget: number; de: string; ate: string;
@@ -112,7 +119,7 @@ export interface TiktokStatus {
 export interface MetaStatus {
   connected: boolean; method?: string; accountName?: string; expiresAt?: string; savedAt?: string; scopes?: string[]; missingScopes?: string[];
   app?: { appId: string; hasSecret: boolean; configId: string }; redirectUri?: string; scopesNeeded?: string[];
-  assets?: { instagram: { igUserId: string; username: string; pageId: string; pageName: string }[]; adAccounts: { id: string; name: string; currency: string; active: boolean }[]; errors: string[] };
+  assets?: { instagram: { igUserId: string; username: string; pageId: string; pageName: string }[]; pagesWithoutIg?: { pageId: string; pageName: string }[]; adAccounts: { id: string; name: string; currency: string; active: boolean }[]; errors: string[] };
 }
 export interface QuoteItem { description: string; quantity: number; unitPrice: number }
 export interface Quote {
@@ -222,6 +229,9 @@ export const api = {
   saveAreas: (owners: Record<string, string>) => call<{ ok: true }>("/api/areas", send("PUT", owners)),
   resolveAttention: (contentId: string, id: string) => call<{ ok: true }>(`/api/contents/${contentId}/atencao`, send("POST", { resolve: id })),
   attentionList: (all = false) => call<Attention[]>(`/api/atencao${all ? "?todos=1" : ""}`),
+  courses: (clientId: string) => call<Course[]>(`/api/clients/${clientId}/cursos`),
+  courseAction: (clientId: string, body: Record<string, unknown>) => call<{ ok: true; courses: Course[] }>(`/api/clients/${clientId}/cursos`, send("POST", body)),
+  coursesInbox: () => call<CourseInbox[]>("/api/cursos"),
   adjustDone: (contentId: string, reply: string) => call<{ ok: true; closed: number }>(`/api/contents/${contentId}/ajuste-feito`, send("POST", { reply })),
   approveAll: (projectId: string, proof?: Partial<Proof>) => call<{ ok: true; approved: number; pendingAdjust: number; stageApproved: boolean }>(`/api/projects/${projectId}/acao`, send("POST", { decision: "approveAll", proof })),
   decide: (id: string, data: { decision: "approve" | "adjust" | "order" | "done" | "reject"; note?: string; stage?: string; contentId?: string; proof?: Partial<Proof> }) =>

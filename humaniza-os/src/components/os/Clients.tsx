@@ -12,6 +12,7 @@ import { ServicesPicker, clientServices, DEFAULT_SERVICES } from "./Channels";
 import { ExternalConnections } from "./Connections";
 import { VisibilityProvider } from "./Visibility";
 import { PlannerTab } from "./Planner";
+import { CoursesTab } from "./Courses";
 import { PautaTab } from "./Pauta";
 
 export const mainColor = (c?: Pick<Client, "brand" | "brandColor"> | null) => c?.brand?.colors?.[0]?.hex || c?.brandColor || "#5B56FF";
@@ -99,7 +100,7 @@ function NewClient({ onClose, onDone }: { onClose: () => void; onDone: (id: stri
 
 const PAID_SERVICES = ["metaAds", "googleAds", "tiktokAds"];
 
-type Tab = "visao" | "gerenciamento" | "tiktok" | "site" | "trafego" | "datas" | "proximos" | "projetos" | "calendario" | "identidade" | "dados";
+type Tab = "visao" | "gerenciamento" | "tiktok" | "site" | "trafego" | "cursos" | "datas" | "proximos" | "projetos" | "calendario" | "identidade" | "dados";
 
 export function ClientPage({ me, id, go }: { me: Me; id: string; go: (p: string) => void }) {
   const { data: c, error, reload } = useLoad(() => api.client(id), [id]);
@@ -113,10 +114,14 @@ function ClientPageBody({ me, c: full, go, reload }: { me: Me; c: Client; go: (p
   const c = useMemo<Client>(() => {
     if (me.role !== "team") return full;
     const social = can(me, "gerenciamento"), paid = can(me, "trafego");
-    const list = [...clientServices(full)].filter((s) => (PAID_SERVICES.includes(s) ? paid : social));
+    const list = [...clientServices(full)].filter((s) => s === "cursos" || (PAID_SERVICES.includes(s) ? paid : social));
     return { ...full, services: list.length ? list : ["nenhum"] };
   }, [full, me]);
-  const [tab, setTab] = useState<Tab>("visao");
+  // Vindo de um atalho (ex.: "Turmas de cursos para ver" na página inicial), abre direto na aba pedida.
+  const [tab, setTab] = useState<Tab>(() => {
+    try { const t = sessionStorage.getItem("hz_client_tab"); if (t) { sessionStorage.removeItem("hz_client_tab"); return t as Tab; } } catch { /* sem storage */ }
+    return "visao";
+  });
   const [toast, say] = useToast();
   const [connect, setConnect] = useState(false);
   const [connectExt, setConnectExt] = useState(false);
@@ -154,6 +159,7 @@ function ClientPageBody({ me, c: full, go, reload }: { me: Me; c: Client; go: (p
     ...(sees.social && svc.has("tiktok") ? [["tiktok", "TikTok"]] : []),
     ...(sees.paid && (svc.has("metaAds") || svc.has("googleAds") || svc.has("tiktokAds")) ? [["trafego", "Tráfego pago"]] : []),
     ...(sees.social && (svc.has("site") || svc.has("google")) ? [["site", "Site e Google"]] : []),
+    ...(svc.has("cursos") ? [["cursos", "📚 Cursos e turmas"]] : []),
     ...(sees.calendario ? [["datas", "Datas e campanhas"]] : []),
     ...(staff && sees.pauta ? [["proximos", "✨ Próximos conteúdos"]] : []),
     ...(sees.projetos ? [["projetos", "Projetos e roteiros"]] : []),
@@ -215,6 +221,7 @@ function ClientPageBody({ me, c: full, go, reload }: { me: Me; c: Client; go: (p
       </VisibilityProvider>
       {connectExt && me.role === "admin" && <ExternalConnections client={c} onClose={() => setConnectExt(false)} onDone={() => { setConnectExt(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
       {connect && me.role === "admin" && <MetaConnections client={c} onClose={() => setConnect(false)} onDone={() => { setConnect(false); reload(); perf.reload(); say("Conexões salvas e dados sincronizados."); }} />}
+      {tab === "cursos" && svc.has("cursos") && <CoursesTab me={me} clientId={c._id} clientName={c.name} />}
       {tab === "datas" && sees.calendario && <PlannerTab me={me} client={c} />}
       {tab === "proximos" && staff && sees.pauta && <PautaTab me={me} client={c} go={go} />}
       {tab === "projetos" && sees.projetos && <ProjectList me={me} clientId={c._id} go={go} />}

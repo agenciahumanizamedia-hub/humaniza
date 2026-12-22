@@ -20,6 +20,7 @@ export const SERVICES: { key: string; label: string; group: string }[] = [
   { key: "tiktokAds", label: "Anúncios TikTok", group: "Tráfego pago" },
   { key: "site", label: "Site", group: "Site e Google" },
   { key: "google", label: "Perfil da empresa no Google", group: "Site e Google" },
+  { key: "cursos", label: "Agenda de cursos e turmas (cliente de cursos)", group: "Outros" },
 ];
 export const DEFAULT_SERVICES = ["instagram", "metaAds"];
 export function clientServices(client: Pick<Client, "services">): Set<string> {
